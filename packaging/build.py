@@ -1,0 +1,50 @@
+"""Build on Windows x64 with an official CPython 3.12 x64 installation."""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+ROOT=Path(__file__).resolve().parents[1]
+BUILD=ROOT/"dist"
+RUNTIME=Path(sys.base_prefix)
+EXCLUDE={"test","tests","site-packages","__pycache__","ensurepip","idlelib","tkinter","turtledemo","venv","lib2to3"}
+
+def build():
+    if os.name!="nt" or sys.version_info[:2]!=(3,12) or struct.calcsize("P")!=8:
+        raise SystemExit("Build with 64-bit CPython 3.12 on Windows.")
+    BUILD.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        target=Path(tmp)/"Personalbot"
+        runtime=target/"runtime"
+        runtime.mkdir(parents=True)
+        compiler=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        subprocess.run([str(compiler),"/nologo","/target:winexe","/platform:x64","/reference:System.Windows.Forms.dll",
+                        "/out:"+str(target/"Personalbot.exe"),str(ROOT/"packaging/Launcher.cs")],check=True)
+        for name in ("pythonw.exe","python312.dll","python3.dll","vcruntime140.dll","vcruntime140_1.dll","LICENSE.txt"):
+            shutil.copy2(RUNTIME/name,runtime)
+        for name in ("_ctypes.pyd","_socket.pyd","_sqlite3.pyd","_ssl.pyd","_hashlib.pyd","select.pyd",
+                     "_bz2.pyd","_lzma.pyd","_queue.pyd","unicodedata.pyd","libcrypto-3.dll","libffi-8.dll",
+                     "libssl-3.dll","sqlite3.dll","zlib1.dll"):
+            shutil.copy2(RUNTIME/"DLLs"/name,runtime)
+        with ZipFile(runtime/"python312.zip","w",ZIP_DEFLATED) as archive:
+            for src in (RUNTIME/"Lib").rglob("*.py"):
+                rel=src.relative_to(RUNTIME/"Lib")
+                if not EXCLUDE.intersection(rel.parts):
+                    archive.write(src,rel.as_posix())
+        (runtime/"python312._pth").write_text("python312.zip\n.\n../app\n",encoding="ascii")
+        shutil.copytree(ROOT/"app",target/"app",ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
+        shutil.copy2(ROOT/"README.md",target/"README.md")
+        out=BUILD/"Personalbot-Windows-x64.zip"
+        tempzip=Path(tmp)/out.name
+        with ZipFile(tempzip,"w",ZIP_DEFLATED) as archive:
+            for f in sorted(target.rglob("*")):
+                if f.is_file():archive.write(f,f.relative_to(target.parent))
+        tempzip.replace(out)
+        print(out, out.stat().st_size, "bytes")
+
+if __name__=="__main__":build()
+

@@ -16,3 +16,11 @@ bin-release/
 # Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
 # should NOT be excluded as they contain compiler settings and other important
 # information for Eclipse / Flash Builder.
+
+# Local project notes and generated files
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+[Hh][Aa][Nn][Dd][Oo][Ff][Ff].[Mm][Dd]
+__pycache__/
+*.py[cod]
+/dist/*
+!/dist/Personalbot-Windows-x64.zip
