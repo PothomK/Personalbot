@@ -24,3 +24,8 @@ __pycache__/
 *.py[cod]
 /dist/*
 !/dist/Personalbot-Windows-x64.zip
+!/dist/Personalbot-v2-Windows-x64.zip
+!/dist/Personalbot-v3-Windows-x64.zip
+/.v3-acceptance/
+/frontend/node_modules/
+!/dist/Personalbot-v3-apps-Windows-x64.zip

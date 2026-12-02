@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from zipfile import ZipFile
 from websockets.sync.client import connect
+from local_session import api_headers, browser_url
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,7 +65,46 @@ def wait(fn, seconds=15):
         time.sleep(.12)
     raise AssertionError("timed out: "+str(fn))
 
+def choose_native_directory(url, path):
+    """Drive the real SHBrowseForFolder dialog owned by this test's HTTP server."""
+    from ctypes import wintypes as w
+    address=url.removeprefix("http://")
+    entries=subprocess.check_output(["netstat","-ano","-p","TCP"],text=True,errors="replace")
+    pid=next(int(cols[-1]) for row in entries.splitlines() if len(cols:=row.split())==5
+             and cols[1]==address and cols[2]=="0.0.0.0:0")
+    user=ctypes.windll.user32
+    callback=ctypes.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+    def locate():
+        found=[]
+        @callback
+        def inspect(hwnd,_):
+            owner=w.DWORD()
+            user.GetWindowThreadProcessId(w.HWND(hwnd),ctypes.byref(owner))
+            if owner.value==pid and user.IsWindowVisible(w.HWND(hwnd)):
+                cls=ctypes.create_unicode_buffer(128)
+                user.GetClassNameW(w.HWND(hwnd),cls,len(cls))
+                if cls.value=="#32770":
+                    found.append(hwnd)
+            return True
+        user.EnumWindows(inspect,0)
+        return found[0] if found else None
+    hwnd=w.HWND(wait(locate))
+    edits=[]
+    @callback
+    def find_edit(child,_):
+        cls=ctypes.create_unicode_buffer(128)
+        user.GetClassNameW(w.HWND(child),cls,len(cls))
+        if cls.value=='Edit' and user.IsWindowVisible(w.HWND(child)):
+            edits.append(child)
+        return True
+    user.EnumChildWindows(hwnd,find_edit,0)
+    assert len(edits)==1,"expected an editable directory field"
+    # WM_SETTEXT is marshalled by Windows for the dialog's edit control.
+    user.SendMessageW(w.HWND(edits[0]),0x000c,0,ctypes.c_wchar_p(str(path)))
+    user.PostMessageW(hwnd,0x111,1,0)
+
 def exercise(tmp):
+    tmp=tmp.resolve()
     project=tmp/"示例";project.mkdir()
     (project/"README.md").write_text("sample project",encoding="utf8")
     (project/"main.py").write_text("# sample\nprint('sample')",encoding="utf8")
@@ -85,11 +125,15 @@ def exercise(tmp):
     try:
         address=tmp/"data/Personalbot/instance.txt"
         url=wait(lambda:address.read_text())
+        secured = not release or (tmp/"first/Personalbot/app/ui_auth.py").exists()
+        def headers():
+            return api_headers(url,address.parent) if secured else {"X-Personalbot":"1"}
+        session_headers = headers()
         profile=tmp/"chrome"
         chrome=subprocess.Popen([r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             "--headless=new","--disable-gpu","--disable-extensions","--no-first-run",
             "--disable-background-networking","--remote-debugging-port=0",
-            "--user-data-dir="+str(profile),url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            "--user-data-dir="+str(profile),browser_url(url,address.parent) if secured else url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         port=wait(lambda:(profile/"DevToolsActivePort").read_text().splitlines()[0])
         target=wait(lambda:next((v for v in json.load(urllib.request.urlopen("http://127.0.0.1:"+port+"/json/list")) if v["url"]==url+"/"),None))
         with connect(target["webSocketDebuggerUrl"],proxy=None) as ws:
@@ -106,7 +150,35 @@ def exercise(tmp):
             wait(lambda:js("document.querySelector('#config')?.open"))
             js("$('provider').value='自定义';$('provider').onchange();$('model').value='fixture';$('base').value="+json.dumps(base)+";$('key').value="+json.dumps(Model.secret)+";$('test').click()")
             wait(lambda:js("$('testResult').textContent.includes('往返成功')"))
-            js("$('config').querySelector('[data-close]').click();$('attach').click();$('path').value="+json.dumps(str(project))+";$('projectForm').requestSubmit()")
+            js("$('config').querySelector('[data-close]').click()")
+            initial = js("active")
+            def menu(selector, label):
+                js("document.querySelector("+json.dumps(selector)+").dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))")
+                js("Array.from($('topicMenu').querySelectorAll('button')).find(b=>b.textContent==="+json.dumps(label)+").click()")
+            menu('.topic-row button','删除')
+            js("$('deleteDialog').querySelector('[data-close]').click()")
+            assert js("active")==initial and not js("$('deleteDialog').open")
+            menu('.topic-row button','删除')
+            js("$('confirmDelete').click()")
+            wait(lambda:js("active")!=initial)
+            assert js("state.topics.length===1 && state.turns.length===0")
+            # The first selection uses Windows' native dialog. A later transfer uses recent directories.
+            second=tmp/"other"/project.name
+            second.mkdir(parents=True)
+            (second/"README.md").write_text("unrelated file",encoding="utf8")
+            def api(name, args=None):
+                req=urllib.request.Request(url+"/api/"+name,data=json.dumps(args or {}).encode(),headers=session_headers)
+                return json.load(urllib.request.urlopen(req))["result"]
+            seeds=[api("new",{"root":str(root)}) for root in (project,second)]
+            js("refresh(active)")
+            wait(lambda:js("document.querySelectorAll('.workspace').length===2"))
+            js("$('plus').click()")
+            assert js("!$('addMenu').hidden && $('addFile').textContent==='添加文件'")
+            js("$('chooseWorkspace').click()")
+            def destination(root):
+                js("Array.from($('recentWorkspaces').querySelectorAll('button')).find(b=>b.textContent==="+json.dumps(str(root))+").click()")
+            js("$('browse').click()")
+            choose_native_directory(url,project)
             wait(lambda:js("$('root').textContent.includes('示例')"))
             for i,(question,ref) in enumerate([("这个项目是做什么的","README.md:1"),("入口在哪里","main.py:2")]):
                 js("$('question').value="+json.dumps(question)+";$('composer').requestSubmit()")
@@ -121,23 +193,105 @@ def exercise(tmp):
             wait(lambda:js("$('source').textContent.includes('edited on disk')"))
             js("$('question').value='请记住：回答用中文';$('composer').requestSubmit()")
             wait(lambda:js("$('chat').textContent.includes('已保存全局偏好：回答用中文')"))
-            js("$('new').click()")
+            kept=js("active")
+            def group_toggle(root):
+                return "Array.from(document.querySelectorAll('button.group-toggle')).find(b=>b.title==="+json.dumps(str(root))+")"
+            def click_group(root, cls):
+                target = group_toggle(root)+".closest('.group-heading').querySelector("+json.dumps("."+cls)+")"
+                js("(()=>{const el="+target+";el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).click()})()")
+            click_group(project,'group-add')
             wait(lambda:js("state.turns.length===0 && !!state.topics.find(t=>t.id===active).root"))
+            child=js("active")
             js("$('settings').click()")
             assert js("document.querySelector('.pref input').value")=="回答用中文"
             js("document.querySelector('.pref input').value='先给结论';document.querySelector('.pref button').click()")
             wait(lambda:js("state.prefs[0]?.text==='先给结论'"))
             js("document.querySelectorAll('.pref button')[1].click()")
             wait(lambda:js("state.prefs.length===0"))
-            js("$('config').querySelector('[data-close]').click();$('ordinary').click()")
+            js("$('config').querySelector('[data-close]').click();$('new').click()")
             wait(lambda:js("!state.topics.find(t=>t.id===active).root"))
-            js("$('projects').querySelector('button').click()")
-            wait(lambda:js("!!state.topics.find(t=>t.id===active).root && state.turns.length===0"))
-            js("Array.from($('topics').children).find(b=>b.textContent==='这个项目是做什么的').click()")
+            independent=js("active")
+            js("$('question').value='未发送的草稿'")
+            for part in ('group-name','fold-icon'):
+                for expanded in (False,True):
+                    click_group(project,part)
+                    assert js(group_toggle(project)+".getAttribute('aria-expanded')")==str(expanded).lower()
+                    assert js("!!document.querySelector('[data-topic=\""+str(child)+"\"]')")==expanded
+                    assert js(group_toggle(second)+".getAttribute('aria-expanded')")=="true"
+                    assert js("active")==independent and js("$('question').value")=="未发送的草稿"
+            def row(tid):
+                return '[data-topic="'+str(tid)+'"] button'
+            def open_row(tid):
+                js("document.querySelector("+json.dumps(row(tid))+").click()")
+                wait(lambda:js("active")==tid)
+            open_row(kept)
             wait(lambda:js("state.turns.length===3"))
-            print("PASS live source reread, new project topic, ordinary topic, recent project and preference edit/delete in Chrome")
+            js("$('question').value='草稿'")
+            def sidebar_order():
+                return js("[...document.querySelectorAll('.topic-row')].map(r=>r.dataset.topic)")
+            def row_title(tid):
+                return js("document.querySelector("+json.dumps(row(tid))+").textContent")
+            def set_title(value):
+                js("$('renameInput').value="+json.dumps(value)+";$('renameInput').dispatchEvent(new Event('input',{bubbles:true}));$('renameForm').requestSubmit()")
+            positions = sidebar_order()
+            history = js("$('chat').textContent")
+            original = row_title(kept)
+            renamed = '项目阅读笔记'
+            menu(row(kept),'重命名')
+            assert js("$('renameDialog').open && $('renameInput').value")==original
+            js("$('renameInput').value='取消的标题';$('renameDialog').querySelector('[data-close]').click()")
+            assert row_title(kept)==original and not js("$('renameDialog').open")
+            for tid,title in ((child,'未打开的子对话'),(kept,renamed)):
+                menu(row(tid),'重命名')
+                old_title = row_title(tid)
+                assert js("$('renameInput').value")==old_title
+                if tid==child:
+                    set_title('   ')
+                    assert js("$('renameDialog').open") and row_title(tid)==old_title
+                set_title(title)
+                wait(lambda:not js("$('renameDialog').open") and row_title(tid)==title)
+                assert js("$('title').textContent")==(renamed if tid==kept else original)
+                assert js("active")==kept and js("$('question').value")=="草稿"
+                assert js("document.querySelector('.topic-row [aria-current=page]').parentElement.dataset.topic")==str(kept)
+                assert sidebar_order()==positions and js("$('chat').textContent")==history
+            print("PASS Chrome context-menu rename: prefill, cancel, blank validation, active/inactive titles, preserved order, draft and history")
+            menu(row(child),'删除')
+            js("$('confirmDelete').click()")
+            wait(lambda:js("!state.topics.some(t=>t.id==="+str(child)+")"))
+            assert js("active")==kept and js("$('question').value")=="草稿"
+            click_group(project,'group-name')
+            click_group(project,'group-add')
+            wait(lambda:js("active")!=kept)
+            assert js(group_toggle(project)+".getAttribute('aria-expanded')")=="true"
+            assert js("state.topics.find(t=>t.id===active).root")==str(project)
+            menu('.topic-row .active','删除')
+            js("$('confirmDelete').click()")
+            wait(lambda:js("active")==kept)
+            assert js("state.turns.length===3")
+            js("$('access').value='write';$('access').dispatchEvent(new Event('change'))")
+            wait(lambda:js("state.topics.find(t=>t.id===active).access==='write'"))
+            menu(row(kept),'移至其他工作区')
+            destination(second)
+            assert str(second) in js("$('transferDetail').textContent")
+            js("$('confirmTransfer').click()")
+            wait(lambda:js("$('root').textContent")==str(second))
+            assert js("active")==kept and js("state.turns.length===3 && $('access').value==='read'")
+            assert str(project) in js("document.querySelector('.cite').textContent")
+            js("document.querySelector('.cite').click()")
+            wait(lambda:js("$('notice').textContent.includes('原工作区')"))
+            assert js("document.querySelector('aside').hidden")
+            menu(row(kept),'归档')
+            wait(lambda:js("active")!=kept)
+            js("$('archiveSection').open=true")
+            open_row(kept)
+            assert js("$('composer').hidden && state.turns.length===3")
+            js("$('restore').click()")
+            wait(lambda:js("!$('composer').hidden && !state.topics.find(t=>t.id===active).archived"))
+            print("PASS Chrome workspace name and arrow fold/expand with draft and active topic preserved; independent groups and group new")
+            print("PASS Chrome context-menu delete, active/inactive drafts, archive/restore, transfer confirmation, history and source-root refusal")
+            print("PASS Chrome live source reread, permission reset and preference edit/delete")
             assert len(Model.requests)==6
-            print("PASS browser settings, nonce probe, attach, two chat rounds, tools, two clickable source lines")
+            print("PASS browser settings, nonce probe, Windows native folder picker, two chat rounds, tools, two clickable source lines")
             if release:
                 subprocess.run(cmd+["--no-browser"],env=env,cwd=tmp,check=True)
                 time.sleep(.7)
@@ -147,12 +301,14 @@ def exercise(tmp):
         if release:
             subprocess.run([str(tmp/"upgraded/Personalbot/Personalbot.exe"),"--no-browser"],cwd=tmp,env=env,check=True)
             url=wait(lambda:address.read_text())
+            session_headers=headers()
             def api(name):
-                req=urllib.request.Request(url+"/api/"+name,data=b"{}",headers={"X-Personalbot":"1"})
+                req=urllib.request.Request(url+"/api/"+name,data=b"{}",headers=session_headers)
                 return json.load(urllib.request.urlopen(req))["result"]
             try:
                 s=api("state")
                 assert s["turns"][1]["question"]=="入口在哪里" and s["settings"]["base"]==base
+                assert s["active"]==kept and next(t["title"] for t in s["topics"] if t["id"]==kept)==renamed
                 assert api("test")=="工具调用往返成功"
                 print("PASS packaged runtime isolated PATH, duplicate launch, new extraction restored topic and credential, secret absent from data files")
             finally:
@@ -167,7 +323,7 @@ def exercise(tmp):
             except subprocess.TimeoutExpired:app.terminate();app.wait()
         if address.exists():
             try:
-                req=urllib.request.Request(address.read_text()+"/api/quit",data=b"{}",headers={"X-Personalbot":"1"})
+                req=urllib.request.Request(address.read_text()+"/api/quit",data=b"{}",headers=headers())
                 urllib.request.urlopen(req,timeout=2).close()
             except OSError:pass
         credential="Personalbot/"+hashlib.sha256(base.encode()).hexdigest()

@@ -1,0 +1,7 @@
+#webToolsDialog { max-height: 88dvh; overflow: auto; }
+#webToolsDialog form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #d3dddd; }
+#webToolsDialog p, .web-sources p { font-size: .9rem; }
+#webReport:not(:empty), .web-sources details { margin-top: .65rem; }
+.web-sources { overflow-wrap: anywhere; padding: .55rem 0; }
+.web-sources summary { cursor: pointer; }
+.web-sources pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }

@@ -76,6 +76,19 @@ def verify(tmp):
     assert finish(another)["answer"]=="重试成功" and len(state(another)["turns"])==1
     initialize()
     assert state(tid)["turns"][0]["answer"]=="已保存全局偏好：回答用中文"
+    with db() as c:
+        c.execute("insert into turns(topic,question,status) values(?,?,'running')",(tid,"pending"))
+    blocked(lambda:dispatch("delete_topic",dict(topic=tid)))
+    assert len(state(tid)["turns"])==22
+    with db() as c:
+        c.execute("update turns set status='done' where topic=?",(tid,))
+    assert dispatch("delete_topic",dict(topic=tid))==another
+    initialize()
+    with db() as c:
+        assert not c.execute("select 1 from turns where topic=?",(tid,)).fetchone()
+        assert not c.execute("select 1 from topics where id=?",(tid,)).fetchone()
+    blocked(lambda:dispatch("delete_topic",dict(topic=tid)))
+    assert state(another)["turns"][0]["answer"]=="重试成功"
     print("PASS ordinary/attached permissions, junction and traversal, literal search, oversized read, topics, preferences, compression, retry and reopen")
 
 if __name__=="__main__":

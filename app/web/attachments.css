@@ -1,0 +1,9 @@
+#pendingFiles {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:0 1rem}
+#pendingFiles:not(:empty) {padding:.45rem 0}
+.attachment-chip {display:inline-flex;align-items:center;gap:.35rem;max-width:100%;padding:.15rem .35rem .15rem .6rem;border:1px solid #c6d5d0;border-radius:6px;background:#f3f7f5;font-size:.88rem}
+.attachment-chip span,.attachment-download {overflow-wrap:anywhere}
+.attachment-chip button {padding:.15rem .35rem;line-height:1;border:0;background:transparent}
+.attachment-warning {flex-basis:100%;margin:.2rem 0;color:#83480b;font-size:.9rem}
+.attachment-links {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.35rem 0 .9rem}
+.attachment-download {font-size:.83rem;padding:.3rem .5rem;text-align:left}
+main.drop-files #composer {outline:2px dashed #397663;outline-offset:-2px}

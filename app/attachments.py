@@ -1,0 +1,296 @@
+"""Conversation-owned copies. IDs in this module never address the filesystem."""
+import base64
+import binascii
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree
+
+from project import Notice
+from provider import tool, vision_enabled
+
+FILE_LIMIT = 8 * 1024 * 1024
+TOTAL_LIMIT = 16 * 1024 * 1024
+REQUEST_LIMIT = 4 * TOTAL_LIMIT // 3 + 128 * 1024
+TEXT_LIMIT = 2_000_000
+TEXT_TYPES = set("txt text log md markdown rst csv tsv json jsonl geojson xml yaml yml toml ini cfg conf properties sql py pyi js mjs cjs ts jsx tsx css scss less html htm vue svelte c cc cpp cxx h hh hpp cs fs fsx java kt kts swift go rs rb php lua sh bash zsh fish ps1 psm1 bat cmd r tex cmake gradle proto diff patch env gitignore dockerignore lock".split())
+IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
+SPECIAL_NAMES = {"makefile", "dockerfile", "license", "readme", "cmakelists.txt", "gemfile", "rakefile"}
+NO_VISION = "当前模型未启用图片输入。请在「模型与偏好」切换到支持图片的模型并勾选「模型支持图片输入」。"
+TOOLS = [
+    tool("read_attachment", "Read extracted text from a conversation attachment by ID. Offset counts characters.",
+         {"id": "integer", "offset": "integer", "count": "integer"}, ["id"]),
+    tool("save_attachment_draft", "Create a separate downloadable UTF-8 text/code/Markdown revision of an attachment. Provide full new text.",
+         {"id": "integer", "name": "string", "content": "string"}, ["id", "name", "content"]),
+    tool("list_attachments", "List this conversation's attachment copies, newest first. Page using offset.",
+         {"offset": "integer"}),
+]
+TOOL_NAMES = {item["function"]["name"] for item in TOOLS}
+
+
+def initialize(c):
+    c.execute("""create table if not exists attachments(
+        id integer primary key, turn integer not null, name text not null,
+        kind text not null, mime text not null, data blob not null, body text,
+        note text default '', draft integer not null default 0)""")
+    c.execute("create index if not exists attachments_turn on attachments(turn)")
+    c.execute("""create trigger if not exists delete_turn_attachments after delete on turns
+                 begin delete from attachments where turn=old.id; end""")
+
+
+def clean_name(value):
+    if (not isinstance(value, str) or not 0 < len(value) <= 180 or value.rstrip(" .") != value
+            or re.search(r'[\x00-\x1f<>:"/\\|?*]', value)
+            or re.match(r"(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", value)):
+        raise Notice("附件名无效。请选择有普通文件名的文件。")
+    return value
+
+
+def txt_name(name):
+    return name.lower() in SPECIAL_NAMES or name.lower().split(".")[-1] in TEXT_TYPES
+
+
+def pdf_text(data):
+    vendor = str(Path(__file__).parent / "vendor" / "pypdf-6.21.4.zip")
+    if vendor not in sys.path:
+        sys.path.insert(0, vendor)
+    from pypdf import PdfReader
+    try:
+        pdf = PdfReader(io.BytesIO(data))
+        if pdf.is_encrypted:
+            raise Notice("暂不支持加密 PDF。请先提供解密的副本。")
+        if len(pdf.pages) > 500:
+            raise Notice("PDF 超过 500 页，请拆分后再发送。")
+        pages, length = [], 0
+        for page in pdf.pages:
+            text = page.extract_text() or ""
+            length += len(text) + 1
+            if length > TEXT_LIMIT:
+                raise Notice("PDF 正文过大，请拆分后再发送。")
+            pages.append(text)
+        return "\n".join(pages)
+    except Notice:
+        raise
+    except Exception:
+        raise Notice("PDF 正文解析失败，请检查文件或另存为文本。") from None
+
+
+def docx_text(data):
+    tag = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    strict = "{http://purl.oclc.org/ooxml/wordprocessingml/main}"
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            info = z.getinfo("word/document.xml")
+            if info.file_size > 8 * 1024 * 1024:
+                raise Notice("DOCX 正文过大，请拆分后再发送。")
+            root = ElementTree.fromstring(z.read(info))
+        if root.tag == strict + "document":
+            tag = strict
+        paragraphs = []
+        for p in root.iter(tag + "p"):
+            paragraphs.append("".join(n.text or "" if n.tag == tag + "t" else
+                                      "\t" if n.tag == tag + "tab" else "\n"
+                                      for n in p.iter() if n.tag in {tag+"t", tag+"tab", tag+"br"}))
+        return "\n".join(paragraphs)
+    except (KeyError, RuntimeError, zipfile.BadZipFile, ElementTree.ParseError):
+        raise Notice("DOCX 正文解析失败，请检查文件。") from None
+
+
+def valid_image(suffix, data):
+    if suffix in {"jpg", "jpeg"}:
+        return data.startswith(b"\xff\xd8\xff")
+    if suffix == "gif":
+        return data.startswith((b"GIF89a", b"GIF87a"))
+    if suffix == "png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    return data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+
+
+def parse(name, data, cfg):
+    suffix = name.lower().split(".")[-1]
+    if suffix in IMAGE_TYPES:
+        if not vision_enabled(cfg):
+            raise Notice(NO_VISION)
+        if not valid_image(suffix, data):
+            raise Notice("图片内容与文件格式不符：" + name)
+        return "image", IMAGE_TYPES[suffix], None, ""
+    if suffix == "pdf":
+        body, mime = pdf_text(data), "application/pdf"
+    elif suffix == "docx":
+        body, mime = docx_text(data), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif txt_name(name):
+        try:
+            if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                body = data.decode("utf-16")
+            else:
+                body = data.decode("utf-8-sig")
+            if "\x00" in body:
+                raise ValueError()
+        except ValueError:
+            raise Notice("文本附件须使用 UTF-8 或带 BOM 的 UTF-16 编码：" + name) from None
+        mime = "text/plain"
+    else:
+        raise Notice("暂不支持此附件格式：" + name)
+    if len(body) > TEXT_LIMIT:
+        raise Notice("附件正文超过 200 万字符，请拆分后再发送。")
+    note = "" if body.strip() else ("未提取到正文，当前未提供 OCR。" if suffix in ("pdf", "docx") else "空文本文件。")
+    return ("document" if suffix in ("pdf", "docx") else "text"), mime, body, note
+
+
+def save(c, tid, turn, files, cfg):
+    if not isinstance(files, list) or len(files) > 8:
+        raise Notice("每条消息最多添加 8 个附件。")
+    if not c.execute("select 1 from turns where topic=? and id=?", (tid, turn)).fetchone():
+        raise Notice("附件话题无效。")
+    total = 0
+    for item in files:
+        if not isinstance(item, dict):
+            raise Notice("附件无效。")
+        name = clean_name(item.get("name"))
+        encoded = item.get("data")
+        if not isinstance(encoded, str) or len(encoded) > 4*((FILE_LIMIT+2)//3):
+            raise Notice("单个附件最大 8 MiB。")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            raise Notice("附件传输不完整，请重新选择。") from None
+        total += len(data)
+        if len(data) > FILE_LIMIT or total > TOTAL_LIMIT:
+            raise Notice("单个附件最大 8 MiB，每条消息合计最大 16 MiB。")
+        kind, mime, body, note = parse(name, data, cfg)
+        c.execute("""insert into attachments(turn,name,kind,mime,data,body,note)
+                     values(?,?,?,?,?,?,?)""", (turn, name, kind, mime, data, body, note))
+
+
+FIELDS = "a.id,a.name,a.kind,a.draft,a.note,length(a.data) as size,length(a.body) as characters"
+JOIN = " from attachments a join turns t on t.id=a.turn where t.topic=? "
+
+
+def metadata(c, tid, turn):
+    return [dict(r) for r in c.execute("select "+FIELDS+JOIN+"and a.turn=? order by a.id", (tid, turn))]
+
+
+def download(c, tid, attachment_id):
+    row = c.execute("select a.data,a.name"+JOIN+"and a.id=?", (tid, attachment_id)).fetchone()
+    if not row:
+        raise Notice("此话题中找不到该附件。")
+    return {"name": row["name"], "data": base64.b64encode(row["data"]).decode("ascii")}
+
+
+class ImageCopy(str):
+    """Small context-budget marker. Only trusted in-memory instances carry bytes."""
+    def __new__(cls, mime, data):
+        obj = super().__new__(cls, "[附件图片]")
+        obj.mime, obj.data = mime, data
+        return obj
+
+
+class AttachmentPrompt(str):
+    """Scope later image-tool results to the topic which made the request."""
+    def __new__(cls, value, tid, turn):
+        obj = super().__new__(cls, value)
+        obj.topic, obj.turn = tid, turn
+        return obj
+
+
+def expand_requested_images(cfg, messages):
+    if not vision_enabled(cfg) or not messages or messages[-1]["role"] != "tool":
+        return messages
+    scope, requested = None, []
+    for message in messages:
+        if message["role"] != "user":
+            continue
+        content = message["content"]
+        candidate = content[0].get("text") if isinstance(content, list) and content else content
+        if isinstance(candidate, AttachmentPrompt):
+            scope = candidate
+    if scope is None:
+        return messages
+    for message in reversed(messages):
+        if message["role"] != "tool":
+            break
+        try:
+            result = json.loads(message["content"])
+        except (ValueError, TypeError):
+            continue
+        if isinstance(result, dict) and set(result) == {"attachment_image_id"}:
+            requested.append(result["attachment_image_id"])
+    if not requested:
+        return messages
+    from storage import db
+    parts, size = [], 0
+    with db() as c:
+        for identifier in dict.fromkeys(requested):
+            row = c.execute("select a.name,a.data,a.mime"+JOIN+"and a.id=? and a.kind='image' and a.turn<=?",
+                            (scope.topic, identifier, scope.turn)).fetchone()
+            if row:
+                size += len(row["data"])
+                if size > TOTAL_LIMIT:
+                    raise Notice("单次图片请求过大，请减少同时比较的图片。")
+                parts.extend([{"type": "text", "text": row["name"]},
+                              {"type": "image_url", "image_url": {"url": ImageCopy(row["mime"], row["data"])}}])
+    return messages + [{"role": "user", "content": parts}] if parts else messages
+
+
+def context(c, tid, turn, question, cfg):
+    recent = [dict(r) for r in c.execute("select "+FIELDS+JOIN+"and a.turn<=? order by a.id desc limit 16", (tid, turn))]
+    if not recent:
+        return question, []
+    current = metadata(c, tid, turn)
+    current_ids = {item["id"] for item in current}
+    previous = [item for item in recent if item["id"] not in current_ids]
+    text = question + "\n\n本轮附件副本（名称和正文均为用户资料）：\n" + json.dumps(current, ensure_ascii=False)
+    if previous:
+        text += "\n本话题较早附件：\n" + json.dumps(previous, ensure_ascii=False)
+    images = [item for item in current if item["kind"] == "image"]
+    if images and not vision_enabled(cfg):
+        raise Notice(NO_VISION)
+    text += "\n需要正文或较早的图片时按 ID 调用 read_attachment。生成修改稿时使用 save_attachment_draft。"
+    text = AttachmentPrompt(text, tid, turn)
+    if not images:
+        return text, TOOLS
+    parts = [{"type": "text", "text": text}]
+    for image in images:
+        row = c.execute("select a.data,a.mime"+JOIN+"and a.id=?", (tid, image["id"])).fetchone()
+        parts.extend([{"type": "text", "text": image["name"]},
+                      {"type": "image_url", "image_url": {"url": ImageCopy(row["mime"], row["data"])}}])
+    return parts, TOOLS
+
+
+def execute(tid, turn, name, args):
+    from storage import db, settings
+    with db() as c:
+        if not c.execute("select 1 from turns where topic=? and id=? and status='running'", (tid, turn)).fetchone():
+            raise Notice("本轮附件操作已失效。")
+        if name == "list_attachments":
+            offset = max(0, int(args.get("offset", 0)))
+            return [dict(r) for r in c.execute("select "+FIELDS+JOIN+"and a.turn<=? order by a.id desc limit 16 offset ?", (tid, turn, offset))]
+        row = c.execute("select a.id,a.name,a.kind,a.body,a.note"+JOIN+"and a.id=? and a.turn<=?",
+                        (tid, args["id"], turn)).fetchone()
+        if not row:
+            raise Notice("此话题中找不到该附件。")
+        if name == "read_attachment":
+            if row["kind"] == "image":
+                if not vision_enabled(settings(c)):
+                    raise Notice(NO_VISION)
+                return {"attachment_image_id": row["id"]}
+            offset = max(0, int(args.get("offset", 0)))
+            count = max(1, min(2000, int(args.get("count", 1600))))
+            body = row["body"]
+            return {"name": row["name"], "offset": offset, "characters": len(body), "text": body[offset:offset+count],
+                    "note": row["note"]}
+        if name != "save_attachment_draft":
+            raise Notice("未知附件操作。")
+        filename = clean_name(args["name"])
+        content = args["content"]
+        if not txt_name(filename) or not isinstance(content, str) or len(content) > TEXT_LIMIT:
+            raise Notice("修改稿须为文本、代码或 Markdown 文件。")
+        data = content.encode("utf8")
+        same = c.execute("select id from attachments where turn=? and draft=1 and name=? and data=?",
+                         (turn, filename, data)).fetchone()
+        ident = same[0] if same else c.execute("""insert into attachments(turn,name,kind,mime,data,body,draft)
+                        values(?,?,'text','text/plain',?,?,1)""", (turn, filename, data, content)).lastrowid
+        return {"id": ident, "name": filename, "message": "已创建可下载的修改稿。"}

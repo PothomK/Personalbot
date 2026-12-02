@@ -1,0 +1,18 @@
+{
+  "browserbase": "自动操作云端浏览器",
+  "playwright": "检查和自动操作本地浏览器",
+  "context7": "获取最新库文档和代码示例",
+  "firecrawl": "搜索、抓取网站并提取网页内容",
+  "parallel-search": "搜索网页并读取相关页面",
+  "exa": "搜索网页并提取正文",
+  "microsoft-learn": "搜索和读取微软技术文档",
+  "aws-docs": "搜索 AWS 文档和服务指南",
+  "brave-search": "搜索网页、新闻、图像、视频和本地信息",
+  "postman": "管理 API、集合和工作区",
+  "figma": "通过本地 Dev Mode 读取设计内容",
+  "xmind": "创建、读取和编辑云端思维导图",
+  "notion": "读取和更新工作区",
+  "linear": "查找和管理任务、项目及评论",
+  "github": "管理仓库、Issue 和 PR",
+  "supabase": "查看和管理项目"
+}

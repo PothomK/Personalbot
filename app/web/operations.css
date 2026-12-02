@@ -1,0 +1,10 @@
+.operation pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:19rem;overflow:auto;line-height:1.55}
+.operation details {margin-top:.4rem}
+.operation summary {cursor:pointer}
+.approval-card {margin:.6rem 0;padding:.9rem;border:1px solid #c69c54;border-radius:.5rem;background:#fffaf0;color:#352f23}
+.approval-card h3 {font-size:1rem;margin:0 0 .45rem}
+.approval-card p {margin:.4rem 0}
+.approval-path,.file-difference label,.file-difference p {overflow-wrap:anywhere}
+.file-difference pre {font:13px/1.5 Consolas,monospace;padding:.6rem;background:#f3f4f3;color:#212b25;border-radius:.3rem}
+.approval-actions {display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+.approval-card input[type=checkbox] {width:auto;margin-right:.5em}

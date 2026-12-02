@@ -1,8 +1,57 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personalbot · 项目工作台</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head><body>
-<nav><div class="brand"><b>p/</b> Personalbot</div><button id="new">＋ 新建话题</button><button id="ordinary" hidden>＋ 普通话题</button><h2>最近项目</h2><div id="projects"></div><h2>话题</h2><div id="topics"></div><footer><button id="settings">模型与偏好</button><button id="quit">退出服务</button></footer></nav>
-<main><header><h1 id="title">工作台</h1><button id="attach">关联项目</button></header><p id="root"></p><section id="chat"></section><form id="composer"><textarea id="question" rows="2" placeholder="输入问题，或输入「请记住……」保存全局偏好" aria-label="问题"></textarea><button class="primary">发送</button></form></main>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personalbot · 项目工作台</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/attachments.css"><link rel="stylesheet" href="/operations.css">
+<link rel="stylesheet" href="/webtools.css"><link rel="stylesheet" href="/skills.css"><link rel="stylesheet" href="/apps.css"><link rel="stylesheet" href="/extensions.css">
+<script defer src="/attachments.js"></script><script defer src="/operations.js"></script><script defer src="/app.js"></script><script defer src="/skills.js"></script><script defer src="/webtools.js"></script><script defer src="/apps.js"></script><script defer src="/extensions.js"></script><script defer src="/terminal.js"></script></head><body>
+<nav aria-label="对话侧栏">
+  <div class="brand"><b>p/</b> Personalbot</div>
+  <button id="new">＋ 新建对话</button>
+  <section id="projectSection"><h2>工作区</h2><div id="projects"></div></section>
+  <section id="independentSection"><h2>独立对话</h2><div id="topics"></div></section>
+  <details id="archiveSection"><summary>已归档</summary><div id="archives"></div></details>
+  <footer><button id="skillsOpen">技能与插件</button><button id="extensionsOpen">应用与工具</button><button id="settings">模型与偏好</button><button id="quit">退出服务</button></footer>
+</nav>
+<main>
+  <header><h1 id="title">工作台</h1><select id="access" aria-label="当前对话工作区权限" hidden><option value="read">只读</option><option value="write">工作区内读写</option></select></header>
+  <div class="workspace-info"><p id="root"></p><span id="terminalStatus" hidden>终端未检测</span></div>
+  <section id="chat" aria-label="对话记录"></section>
+  <button id="restore" hidden>恢复对话</button>
+  <div id="pendingFiles"></div>
+  <label id="directNetOption" class="vision" hidden><input id="directNet" type="checkbox">为本次直接命令申请联网</label>
+  <form id="composer"><div class="add-control">
+    <button id="plus" type="button" aria-label="添加文件或选择工作区" aria-expanded="false" aria-controls="addMenu">＋</button>
+    <div id="addMenu" hidden><button type="button" id="addFile">添加文件</button><button type="button" id="chooseWorkspace">选择工作区</button></div></div>
+    <textarea id="question" rows="2" placeholder="输入问题，或输入「请记住……」保存全局偏好" aria-label="问题"></textarea><button class="primary" id="send">发送</button>
+  </form>
+</main>
 <aside hidden><header><h2>源码定位</h2><button id="closeSource">关闭</button></header><h3 id="sourcePath"></h3><pre id="source"></pre></aside>
-<dialog id="project"><form id="projectForm"><h2>关联本地项目</h2><label>项目绝对路径<input required id="path" placeholder="E:\Projects\my-app"></label><div class="actions"><button type="button" data-close>取消</button><button class="primary">打开项目</button></div></form></dialog>
-<dialog id="config"><header><h2>模型与偏好</h2><button data-close>关闭</button></header><form id="configForm"><label>服务商<select id="provider"></select></label><label>API 基础地址<input required id="base" type="url"></label><label>模型名称<input required id="model" placeholder="填写服务商支持工具调用的模型 ID"></label><label>API 密钥<input type="password" id="key" autocomplete="new-password" placeholder="留空沿用当前地址已保存的凭据"></label><p>密钥由 Windows 凭据管理器保存。对话和需要的项目片段会发送到所选接口。</p><div class="actions"><button id="test" type="button">保存并测试连接</button><button class="primary">保存配置</button></div><output id="testResult"></output></form><h3>全局偏好</h3><div id="prefs"></div></dialog>
+<div id="topicMenu" popover="auto" aria-label="对话操作"></div>
+<dialog id="skillsDialog" aria-labelledby="skillsTitle">
+  <header><h2 id="skillsTitle">技能与插件</h2><button data-close>关闭</button></header>
+  <h3>已安装</h3><p id="skillsScope"></p><div id="skillLibrary"></div>
+  <h3>在线发现</h3>
+  <form id="skillSearchForm"><label>在 skills.sh 搜索<input required minlength="2" maxlength="100" id="skillSearch" placeholder="例如 find-skills"></label><button>搜索技能</button></form>
+  <div id="skillResults"></div>
+  <details><summary>创建本地技能</summary><form id="skillCreate"><label>调用名称<input required id="skillName" placeholder="project-docs"></label><label>SKILL.md<textarea required rows="5" id="skillBody"></textarea></label><button>预览技能</button></form></details>
+  <details><summary>导入技能或组合插件</summary>
+    <label>技能调用名称（可选）<input id="skillImportName" placeholder="默认采用 SKILL.md 中的 name"></label>
+    <label>SKILL.md 或 ZIP<input id="skillUpload" type="file" accept=".md,.zip"></label>
+    <label>技能或插件文件夹<input id="skillFolder" type="file" webkitdirectory multiple></label>
+    <p>技能目录需含 SKILL.md。组合插件根目录需含 plugin.json，其中 skills 指向技能目录，mcpServers 列出服务。</p>
+  </details>
+  <section id="skillPreview" hidden></section><output id="skillFeedback" aria-live="polite"></output>
+</dialog>
+<dialog id="project" aria-labelledby="projectTitle">
+  <h2 id="projectTitle">选择工作区</h2>
+  <div id="recentWorkspaces"></div><div class="actions"><button type="button" data-close>取消</button><button id="browse" type="button" class="primary">选择本机目录…</button></div>
+</dialog>
+<dialog id="transfer" aria-labelledby="transferTitle"><h2 id="transferTitle">转移对话？</h2><p id="transferDetail"></p><div class="actions"><button data-close autofocus>取消</button><button id="confirmTransfer" class="primary">转移到此工作区</button></div></dialog>
+<dialog id="config"><header><h2>模型与偏好</h2><button data-close>关闭</button></header><form id="configForm"><label>服务商<select id="provider"></select></label><label>API 基础地址<input required id="base" type="url"></label><label>模型名称<input required id="model" placeholder="填写服务商支持工具调用的模型 ID"></label><label class="vision"><input type="checkbox" id="vision">模型支持图片输入</label><label>API 密钥<input type="password" id="key" autocomplete="new-password" placeholder="留空沿用当前地址已保存的凭据"></label><p>密钥由 Windows 凭据管理器保存。对话和需要的项目片段会发送到所选接口。</p><div class="actions"><button id="test" type="button">保存并测试连接</button><button class="primary">保存配置</button></div><output id="testResult"></output></form><div id="terminal-settings"></div><h3>全局偏好</h3><div id="prefs"></div></dialog>
+<dialog id="renameDialog" aria-labelledby="renameTitle">
+  <h2 id="renameTitle">重命名对话</h2>
+  <form id="renameForm">
+    <label for="renameInput">对话名称<input id="renameInput" type="text" required autofocus></label>
+    <div class="actions"><button type="button" data-close>取消</button><button type="submit" class="primary">保存</button></div>
+  </form>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle"><h2 id="deleteTitle">删除话题？</h2><p id="deleteDetail"></p><div class="actions"><button type="button" data-close autofocus>取消</button><button type="button" id="confirmDelete">删除话题</button></div></dialog>
 <div id="notice" role="status" popover="manual"></div></body></html>
 

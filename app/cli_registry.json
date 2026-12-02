@@ -1,0 +1,880 @@
+{
+  "CLI-Anything": [
+    {
+      "name": "jumpserver",
+      "display_name": "JumpServer",
+      "description": "Bastion host management — manage assets, users, permissions, sessions, accounts, and audit logs via JumpServer REST API",
+      "entry_point": "cli-anything-jumpserver",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=jumpserver/agent-harness",
+      "requires": "JumpServer v3.0+ instance"
+    },
+    {
+      "name": "openrefine",
+      "display_name": "OpenRefine",
+      "description": "Agent-native CLI for OpenRefine import, operation-history cleaning, row inspection, export, and session undo/redo through the real local HTTP API.",
+      "entry_point": "cli-anything-openrefine",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=openrefine/agent-harness",
+      "requires": "OpenRefine 3.10.x or newer running as a local web server"
+    },
+    {
+      "name": "cc-switch",
+      "display_name": "CC Switch",
+      "description": "Manage AI coding tool configurations - inspect providers, skills, MCP servers, usage stats, and proxy settings",
+      "entry_point": "cli-anything-ccswitch",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=cc-switch/agent-harness",
+      "requires": "CC Switch installed with active database"
+    },
+    {
+      "name": "wiremock",
+      "display_name": "WireMock",
+      "description": "HTTP mock server management — create stubs, inspect requests, record traffic, and manage scenarios via WireMock REST API",
+      "entry_point": "cli-anything-wiremock",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=wiremock/agent-harness",
+      "requires": "WireMock server running (java -jar wiremock-standalone.jar)"
+    },
+    {
+      "name": "nslogger",
+      "display_name": "NSLogger",
+      "description": "Capture, parse, filter, export, and mirror NSLogger iOS/macOS logs from the CLI",
+      "entry_point": "cli-anything-nslogger",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=nslogger/agent-harness",
+      "requires": "macOS for native Bonjour live capture; Python 3.10+"
+    },
+    {
+      "name": "anygen",
+      "display_name": "AnyGen",
+      "description": "Generate docs, slides, websites and more via AnyGen cloud API",
+      "entry_point": "cli-anything-anygen",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=anygen/agent-harness",
+      "requires": "ANYGEN_API_KEY"
+    },
+    {
+      "name": "adguardhome",
+      "display_name": "AdGuardHome",
+      "description": "DNS ad-blocking and network infrastructure management via AdGuardHome REST API",
+      "entry_point": "cli-anything-adguardhome",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=adguardhome/agent-harness",
+      "requires": "AdGuardHome instance running"
+    },
+    {
+      "name": "audacity",
+      "display_name": "Audacity",
+      "description": "Audio editing and processing via sox",
+      "entry_point": "cli-anything-audacity",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=audacity/agent-harness",
+      "requires": "sox (apt install sox)"
+    },
+    {
+      "name": "wavetone",
+      "display_name": "WaveTone",
+      "description": "Prepare WaveTone 2.61 audio transcription manifests, probe audio files, and launch the real Windows WaveTone executable",
+      "entry_point": "cli-anything-wavetone",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=wavetone/agent-harness",
+      "requires": "WaveTone 2.61 extracted on Windows; set WAVETONE_EXE or WAVETONE_HOME"
+    },
+    {
+      "name": "blender",
+      "display_name": "Blender",
+      "description": "3D modeling, animation, and rendering via blender --background --python",
+      "entry_point": "cli-anything-blender",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=blender/agent-harness",
+      "requires": "blender >= 4.2"
+    },
+    {
+      "name": "browser",
+      "display_name": "Browser",
+      "description": "Browser automation via DOMShell MCP server. Maps Chrome's Accessibility Tree to a virtual filesystem for agent-native navigation.",
+      "entry_point": "cli-anything-browser",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=browser/agent-harness",
+      "requires": "Node.js, npx, Chrome + DOMShell extension"
+    },
+    {
+      "name": "web-yu-pri",
+      "display_name": "Web Yu-pri",
+      "description": "Japan Post Web Yu-pri browser workflow automation for login, inspection, screenshots, dry-run planning, and contents-form filling",
+      "entry_point": "cli-anything-web-yu-pri",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=web-yu-pri/agent-harness",
+      "requires": "Japan Post Web Yu-pri account, Playwright, Microsoft Edge/Chrome or Playwright Chromium"
+    },
+    {
+      "name": "comfyui",
+      "display_name": "ComfyUI",
+      "description": "AI image generation workflow management via ComfyUI REST API",
+      "entry_point": "cli-anything-comfyui",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=comfyui/agent-harness",
+      "requires": "ComfyUI running at http://localhost:8188"
+    },
+    {
+      "name": "drawio",
+      "display_name": "Draw.io",
+      "description": "Diagram creation and export via draw.io CLI",
+      "entry_point": "cli-anything-drawio",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=drawio/agent-harness",
+      "requires": "draw.io desktop app"
+    },
+    {
+      "name": "eez-studio",
+      "display_name": "EEZ Studio",
+      "description": "EEZ Studio project, LVGL UI, and SCPI command automation via native .eez-project JSON and real EEZ Studio backend hooks",
+      "entry_point": "cli-anything-eez-studio",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=eez-studio/agent-harness",
+      "requires": "EEZ Studio source checkout built with npm run build; Docker for full LVGL simulator builds"
+    },
+    {
+      "name": "eth2-quickstart",
+      "display_name": "ETH2 QuickStart",
+      "description": "Hardened Ethereum node deployment and operations via the eth2-quickstart automation scripts",
+      "entry_point": "cli-anything-eth2-quickstart",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=eth2-quickstart/agent-harness",
+      "requires": "local eth2-quickstart checkout with scripts/eth2qs.sh; Linux host required for real install workflows"
+    },
+    {
+      "name": "firefly-iii",
+      "display_name": "Firefly III",
+      "description": "Personal finance management via the Firefly III REST API",
+      "entry_point": "cli-anything-firefly-iii",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=firefly-iii/agent-harness",
+      "requires": "Firefly III instance and personal access token"
+    },
+    {
+      "name": "gimp",
+      "display_name": "GIMP",
+      "description": "Raster image processing via gimp -i -b (batch mode)",
+      "entry_point": "cli-anything-gimp",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=gimp/agent-harness",
+      "requires": "gimp (apt install gimp)"
+    },
+    {
+      "name": "inkscape",
+      "display_name": "Inkscape",
+      "description": "SVG vector graphics with export via inkscape --export-filename",
+      "entry_point": "cli-anything-inkscape",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=inkscape/agent-harness",
+      "requires": "inkscape (apt install inkscape)"
+    },
+    {
+      "name": "kdenlive",
+      "display_name": "Kdenlive",
+      "description": "Video editing and rendering via melt",
+      "entry_point": "cli-anything-kdenlive",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=kdenlive/agent-harness",
+      "requires": "melt (apt install melt)"
+    },
+    {
+      "name": "krita",
+      "display_name": "Krita",
+      "description": "Digital painting and raster image editing via Krita CLI export pipeline",
+      "entry_point": "cli-anything-krita",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=krita/agent-harness",
+      "requires": "krita (krita.org)"
+    },
+    {
+      "name": "calibre",
+      "display_name": "Calibre",
+      "description": "E-book library management — list, search, metadata editing, format conversion via calibredb, ebook-convert, ebook-meta",
+      "entry_point": "cli-anything-calibre",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=calibre/agent-harness",
+      "requires": "Calibre (apt install calibre, brew install --cask calibre)"
+    },
+    {
+      "name": "libreoffice",
+      "display_name": "LibreOffice",
+      "description": "Create and manipulate ODF documents, export to PDF/DOCX/XLSX/PPTX via headless mode",
+      "entry_point": "cli-anything-libreoffice",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=libreoffice/agent-harness",
+      "requires": "libreoffice"
+    },
+    {
+      "name": "lldb",
+      "display_name": "LLDB",
+      "description": "Stateful native debugging via LLDB with JSON CLI workflows and a stdio Debug Adapter Protocol server",
+      "entry_point": "cli-anything-lldb",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=lldb/agent-harness",
+      "requires": "LLDB installation with Python bindings available (for example LLVM.LLVM on Windows)"
+    },
+    {
+      "name": "zotero",
+      "display_name": "Zotero",
+      "description": "CLI & MCP server for Zotero 7/8 — 52 MCP tools + 70+ CLI commands for search, import, PDF, BibTeX, notes, and more",
+      "entry_point": "cli-anything-zotero",
+      "install_cmd": "pip install cli-anything-zotero",
+      "requires": "Zotero 7/8 desktop app (running), Python 3.10+"
+    },
+    {
+      "name": "mubu",
+      "display_name": "Mubu",
+      "description": "Knowledge management and outlining via local Mubu desktop data",
+      "entry_point": "cli-anything-mubu",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=mubu/agent-harness",
+      "requires": "Mubu desktop app"
+    },
+    {
+      "name": "mermaid",
+      "display_name": "Mermaid",
+      "description": "Mermaid Live Editor state files and renderer URLs",
+      "entry_point": "cli-anything-mermaid",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=mermaid/agent-harness"
+    },
+    {
+      "name": "notebooklm",
+      "display_name": "NotebookLM",
+      "description": "Experimental NotebookLM harness scaffold wrapping the installed notebooklm CLI for notebook, source, chat, artifact, download, and sharing workflows",
+      "entry_point": "cli-anything-notebooklm",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=notebooklm/agent-harness",
+      "requires": "notebooklm CLI from notebooklm-py + valid local NotebookLM login session"
+    },
+    {
+      "name": "ollama",
+      "display_name": "Ollama",
+      "description": "Local LLM inference and model management via Ollama REST API",
+      "entry_point": "cli-anything-ollama",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=ollama/agent-harness",
+      "requires": "Ollama running at http://localhost:11434"
+    },
+    {
+      "name": "openwebui",
+      "display_name": "OpenWebUI",
+      "description": "Operate a running OpenWebUI backend through an agent-friendly CLI",
+      "entry_point": "cli-anything-openwebui",
+      "install_cmd": "pip install git+https://github.com/ashaiful/cli-anything-openwebui.git",
+      "requires": "OpenWebUI instance running"
+    },
+    {
+      "name": "obs-studio",
+      "display_name": "OBS Studio",
+      "description": "Create and manage streaming/recording scenes via command line",
+      "entry_point": "cli-anything-obs-studio",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=obs-studio/agent-harness",
+      "requires": "obs-studio"
+    },
+    {
+      "name": "shotcut",
+      "display_name": "Shotcut",
+      "description": "Video editing and rendering via melt/ffmpeg",
+      "entry_point": "cli-anything-shotcut",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=shotcut/agent-harness",
+      "requires": "melt (apt install melt), ffmpeg (apt install ffmpeg)"
+    },
+    {
+      "name": "openscreen",
+      "display_name": "Openscreen",
+      "description": "Screen recording editor — zoom, speed ramps, trim, crop, annotations, backgrounds, and polished exports via ffmpeg",
+      "entry_point": "cli-anything-openscreen",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=openscreen/agent-harness",
+      "requires": "ffmpeg (apt install ffmpeg)"
+    },
+    {
+      "name": "zoom",
+      "display_name": "Zoom",
+      "description": "Meeting management via Zoom REST API (OAuth2)",
+      "entry_point": "cli-anything-zoom",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=zoom/agent-harness",
+      "requires": "Zoom account + OAuth app credentials"
+    },
+    {
+      "name": "novita",
+      "display_name": "Novita",
+      "description": "Access AI models via Novita's OpenAI-compatible API (DeepSeek, GLM, MiniMax)",
+      "entry_point": "cli-anything-novita",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=novita/agent-harness",
+      "requires": "NOVITA_API_KEY"
+    },
+    {
+      "name": "seaclip",
+      "display_name": "SeaClip",
+      "description": "Kanban board, 6-agent AI pipeline, and issue management via SeaClip-Lite FastAPI + SQLite",
+      "entry_point": "cli-anything-seaclip",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=seaclip/agent-harness",
+      "requires": "SeaClip-Lite running at localhost:5200"
+    },
+    {
+      "name": "pm2",
+      "display_name": "PM2",
+      "description": "Node.js process management — list, start, stop, restart, logs, and metrics via PM2 CLI",
+      "entry_point": "cli-anything-pm2",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=pm2/agent-harness",
+      "requires": "PM2 (npm install -g pm2)"
+    },
+    {
+      "name": "qgis",
+      "display_name": "QGIS",
+      "description": "Geospatial project authoring, layout export, and processing via PyQGIS and qgis_process",
+      "entry_point": "cli-anything-qgis",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=QGIS/agent-harness",
+      "requires": "QGIS with qgis_process on PATH, PyQGIS importable"
+    },
+    {
+      "name": "chromadb",
+      "display_name": "ChromaDB",
+      "description": "Vector database operations — collections, documents, semantic search via ChromaDB HTTP API",
+      "entry_point": "cli-anything-chromadb",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=chromadb/agent-harness",
+      "requires": "ChromaDB server running at localhost:8000"
+    },
+    {
+      "name": "musescore",
+      "display_name": "MuseScore",
+      "description": "CLI for music notation — transpose, export PDF/audio/MIDI, extract parts, manage instruments",
+      "entry_point": "cli-anything-musescore",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=musescore/agent-harness",
+      "requires": "MuseScore 4 (musescore.org)"
+    },
+    {
+      "name": "sketch",
+      "display_name": "Sketch",
+      "description": "Generate Sketch design files (.sketch) from JSON design specifications via sketch-constructor",
+      "entry_point": "sketch-cli",
+      "install_cmd": "cd sketch/agent-harness && npm install && npm link",
+      "requires": "Node.js >= 16.0.0"
+    },
+    {
+      "name": "freecad",
+      "display_name": "FreeCAD",
+      "description": "Parametric 3D CAD modeling via FreeCAD CLI (258 commands: Part, Sketcher, PartDesign, Assembly, Mesh, TechDraw, Draft, FEM, CAM, and more)",
+      "entry_point": "cli-anything-freecad",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=freecad/agent-harness",
+      "requires": "FreeCAD >= 1.1 (freecad.org)"
+    },
+    {
+      "name": "iterm2",
+      "display_name": "iTerm2",
+      "description": "Control a running iTerm2 instance — manage windows, tabs, split panes, send text, read output, run tmux -CC, broadcast keystrokes, and configure preferences.",
+      "entry_point": "cli-anything-iterm2",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=iterm2/agent-harness",
+      "requires": "iTerm2.app (macOS only)"
+    },
+    {
+      "name": "slay_the_spire_ii",
+      "display_name": "Slay the Spire 2",
+      "description": "Control the real Slay the Spire 2 game via local STS2_Bridge HTTP API",
+      "entry_point": "cli-anything-sts2",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=slay_the_spire_ii/agent-harness",
+      "requires": "Slay the Spire 2 (Steam) with STS2_Bridge mod enabled"
+    },
+    {
+      "name": "rms",
+      "display_name": "Teltonika RMS",
+      "description": "Device management and monitoring via Teltonika RMS REST API",
+      "entry_point": "cli-anything-rms",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=rms/agent-harness",
+      "requires": "RMS_API_TOKEN"
+    },
+    {
+      "name": "renderdoc",
+      "display_name": "RenderDoc",
+      "description": "GPU frame capture analysis: pipeline state, shader export, texture inspection, draw call browsing",
+      "entry_point": "cli-anything-renderdoc",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=renderdoc/agent-harness",
+      "requires": "renderdoc (Python bindings from RenderDoc installation)"
+    },
+    {
+      "name": "unrealinsights",
+      "display_name": "Unreal Insights",
+      "description": "Windows-first Unreal trace capture, background session control, engine-matched UnrealInsights builds, and headless Timing Insights export workflows",
+      "entry_point": "cli-anything-unrealinsights",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=unrealinsights/agent-harness",
+      "requires": "Windows + Unreal Engine source or installed build with UnrealEditor and Unreal trace support"
+    },
+    {
+      "name": "ueatelier",
+      "display_name": "UEAtelier",
+      "description": "Unreal Editor 5.6/5.7 MCP self-extension workbench - editor automation, build diagnostics, Task Atlas workflows, PIE smoke verification, scaffold pipeline",
+      "entry_point": "cli-anything-ueatelier",
+      "install_cmd": "pip install git+https://github.com/edwinmeng163-oss/UEAtelier.git#subdirectory=Tools/UEAtelierCli",
+      "requires": "Unreal Engine 5.6 or 5.7 with the UEAtelier plugin extracted into <YourProject>/"
+    },
+    {
+      "name": "nsight-graphics",
+      "display_name": "Nsight Graphics CLI",
+      "description": "Windows-first Nsight Graphics CLI for Graphics/OpenGL capture, GPU Trace summary, Generate C++ Capture, and ngfx-replay analysis",
+      "entry_point": "cli-anything-nsight-graphics",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=nsight-graphics/agent-harness",
+      "requires": "NVIDIA Nsight Graphics installation with ngfx.exe plus optional split capture/replay tools"
+    },
+    {
+      "name": "videocaptioner",
+      "display_name": "VideoCaptioner",
+      "description": "AI-powered video captioning — transcribe speech, optimize/translate subtitles, burn styled subtitles into video",
+      "entry_point": "cli-anything-videocaptioner",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=videocaptioner/agent-harness",
+      "requires": "videocaptioner (pip install videocaptioner), ffmpeg"
+    },
+    {
+      "name": "intelwatch",
+      "display_name": "Intelwatch",
+      "description": "Competitive intelligence, M&A due diligence, and OSINT directly from your terminal.",
+      "entry_point": "cli-anything-intelwatch",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=intelwatch/agent-harness",
+      "requires": "Node.js >=18"
+    },
+    {
+      "name": "clibrowser",
+      "display_name": "clibrowser",
+      "description": "Zero-dependency CLI browser for AI agents with search, extraction, forms, RSS, crawling, auth, and WebMCP support",
+      "entry_point": "clibrowser",
+      "install_cmd": "cargo install --git https://github.com/allthingssecurity/clibrowser.git --tag v0.1.0 --locked",
+      "requires": "Rust toolchain (cargo) for source install, or manual binary download from GitHub Releases"
+    },
+    {
+      "name": "cloudcompare",
+      "display_name": "CloudCompare",
+      "description": "3D point cloud and mesh processing: load/save, color ops, normal estimation, Delaunay meshing, noise filtering, ICP registration, connected component segmentation",
+      "entry_point": "cli-anything-cloudcompare",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=cloudcompare/agent-harness",
+      "requires": "cloudcompare (CloudCompare application installed, e.g. via Flatpak or package manager)"
+    },
+    {
+      "name": "exa",
+      "display_name": "Exa",
+      "description": "AI-powered web search and content extraction via the Exa API",
+      "entry_point": "cli-anything-exa",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=exa/agent-harness",
+      "requires": "EXA_API_KEY (free tier at exa.ai)"
+    },
+    {
+      "name": "godot",
+      "display_name": "Godot Engine",
+      "description": "Game engine project management, scene editing, export and GDScript execution via Godot 4 headless mode",
+      "entry_point": "cli-anything-godot",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=godot/agent-harness",
+      "requires": "Godot 4.x (godotengine.org)"
+    },
+    {
+      "name": "sbox",
+      "display_name": "s&box",
+      "description": "Game engine project management for s&box (Source 2): scenes, prefabs, materials, sounds, codegen, asset graph, project validation",
+      "entry_point": "cli-anything-sbox",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=sbox/agent-harness",
+      "requires": "s&box installed via Steam (sbox.game)"
+    },
+    {
+      "name": "dify-workflow",
+      "display_name": "Dify Workflow",
+      "description": "CLI-Anything wrapper for the Dify workflow DSL editor covering create, inspect, validate, edit, export, and layout operations",
+      "entry_point": "cli-anything-dify-workflow",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=dify-workflow/agent-harness",
+      "requires": "Upstream dify-workflow CLI installed from https://github.com/Akabane71/dify-workflow-cli"
+    },
+    {
+      "name": "n8n",
+      "display_name": "n8n",
+      "description": "Workflow automation via n8n REST API — 55+ commands",
+      "entry_point": "cli-anything-n8n",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=n8n/agent-harness",
+      "requires": "n8n >= 1.0.0"
+    },
+    {
+      "name": "cloudanalyzer",
+      "display_name": "CloudAnalyzer",
+      "description": "Point cloud and trajectory QA: Chamfer/AUC/F1, ATE/RPE/drift, ground segmentation metrics, config-driven quality gates, baseline evolution — harness wraps the CloudAnalyzer Python API",
+      "entry_point": "cli-anything-cloudanalyzer",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=cloudanalyzer/agent-harness",
+      "requires": "Python 3.10+; cloudanalyzer (`pip install cloudanalyzer`), Open3D for full IO/viewer paths"
+    },
+    {
+      "name": "obsidian",
+      "display_name": "Obsidian",
+      "description": "Knowledge management and note-taking — manage notes, search vault, execute commands via Obsidian Local REST API",
+      "entry_point": "cli-anything-obsidian",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=obsidian/agent-harness",
+      "requires": "Obsidian desktop app with Local REST API plugin enabled"
+    },
+    {
+      "name": "joplin",
+      "display_name": "Joplin",
+      "description": "Note-taking and to-do automation — manage notebooks, notes, to-dos, tags, attachments, search, sync, and import/export via the Joplin terminal CLI",
+      "entry_point": "cli-anything-joplin",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=joplin/agent-harness",
+      "requires": "Joplin terminal CLI installed and available in PATH as `joplin` (npm install -g joplin)"
+    },
+    {
+      "name": "unimol_tools",
+      "display_name": "Uni-Mol Tools",
+      "description": "Molecular property prediction — train and predict with 5 task types (classification, regression, multiclass, multilabel) for drug discovery",
+      "entry_point": "cli-anything-unimol-tools",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=unimol_tools/agent-harness",
+      "requires": "PyTorch 1.12+, Uni-Mol Tools backend"
+    },
+    {
+      "name": "safari",
+      "display_name": "Safari",
+      "description": "Native macOS Safari browser automation via safari-mcp — 84 tools for navigation, DOM, forms, network capture, and screenshots",
+      "entry_point": "cli-anything-safari",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=safari/agent-harness",
+      "requires": "macOS, Safari, safari-mcp (npm install -g safari-mcp)"
+    },
+    {
+      "name": "macrocli",
+      "display_name": "MacroCLI",
+      "description": "Layered macro runtime that converts GUI workflows into parameterized, agent-callable macros — record once, run anywhere via CLI with backend routing across native APIs, file transforms, accessibility controls, and visual template matching",
+      "entry_point": "cli-anything-macrocli",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=macrocli/agent-harness"
+    },
+    {
+      "name": "ve-twini",
+      "display_name": "VE Twini",
+      "description": "Unified Twitter/X CLI bridging bird (GraphQL API) and opencli (browser automation)",
+      "entry_point": "cli-anything-ve-twini",
+      "install_cmd": "pip install git+https://github.com/collectivewinca/ve-twini.git#subdirectory=agent-harness",
+      "requires": "Python 3.10+, bird (Twitter API), opencli"
+    },
+    {
+      "name": "quietshrink",
+      "display_name": "QuietShrink",
+      "description": "Compress macOS screen recordings on Apple Silicon — 70-90% smaller files at visually lossless quality, hardware-encoded, computer stays silent",
+      "entry_point": "cli-anything-quietshrink",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=quietshrink/agent-harness",
+      "requires": "ffmpeg with hevc_videotoolbox + the quietshrink bash CLI (curl -fsSL https://raw.githubusercontent.com/achiya-automation/quietshrink/main/install.sh | bash)"
+    },
+    {
+      "name": "stata",
+      "display_name": "Stata",
+      "description": "Run Stata do-files, batch jobs, and reproducible econometric projects from the terminal with JSON output, log parsing, project scaffolding, and security guard",
+      "entry_point": "cli-anything-stata",
+      "install_cmd": "pip install git+https://github.com/LI-Meng420/stata-cli.git",
+      "requires": "Licensed Stata installation (StataMP/SE/BE 15+), Python 3.10+"
+    },
+    {
+      "name": "inkstitch",
+      "display_name": "Ink/Stitch",
+      "description": "Machine-embroidery digitization — set stitch params, validate, preview, and export to DST/PES/JEF/VP3 via Ink/Stitch",
+      "entry_point": "cli-anything-inkstitch",
+      "install_cmd": "pip install cli-anything-inkstitch",
+      "requires": "Ink/Stitch extension installed (https://inkstitch.org/docs/install/)"
+    },
+    {
+      "name": "hacker-feeds-cli",
+      "display_name": "Hacker Feeds CLI",
+      "description": "CLI for GitHub Trending, Hacker News, Reddit, Product Hunt, DEV.to, Lobsters, EchoJS, and V2EX feeds",
+      "entry_point": "cli-anything-hacker-feeds-cli",
+      "install_cmd": "pip install git+https://github.com/collectivewinca/hacker-feeds-cli.git",
+      "requires": "Python 3.10+, Node.js (hf CLI)"
+    },
+    {
+      "name": "mailchimp",
+      "display_name": "Mailchimp",
+      "description": "Mailchimp Marketing API v3.0 — manage audiences, campaigns, reports, automations, ecommerce, templates, and more from an agent-native CLI",
+      "entry_point": "cli-anything-mailchimp",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=mailchimp/agent-harness",
+      "requires": "MAILCHIMP_API_KEY"
+    },
+    {
+      "name": "3mf",
+      "display_name": "3MF",
+      "description": "Mesh geometry editor for 3D printing files — detect and resize cylindrical holes, repair meshes, compare 3MF files",
+      "entry_point": "cli-anything-3mf",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=3MF/agent-harness",
+      "requires": "Python 3.10+; numpy, scipy, trimesh"
+    },
+    {
+      "name": "minimax",
+      "display_name": "MiniMax",
+      "description": "Chat and TTS via MiniMax AI API — MiniMax-M3 and MiniMax-M2.7 chat models and speech-2.x TTS",
+      "entry_point": "cli-anything-minimax",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=minimax/agent-harness",
+      "requires": "MINIMAX_API_KEY"
+    },
+    {
+      "name": "siyuan",
+      "display_name": "SiYuan CLI",
+      "description": "Knowledge management and note-taking via SiYuan HTTP API — manage notebooks, documents, blocks, and search content from the command line",
+      "entry_point": "cli-anything-siyuan",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=siyuan/agent-harness",
+      "install_strategy": "pip",
+      "requires": "SiYuan running with HTTP API enabled (default http://127.0.0.1:6806)"
+    },
+    {
+      "name": "live2d",
+      "display_name": "Live2D Cubism",
+      "description": "Inspect, validate, edit, lint, diff, batch-manage, and deploy Live2D Cubism models (.model3.json, .moc3, .motion3.json, .exp3.json) from the command line — 42 commands covering the full model lifecycle",
+      "entry_point": "cli-anything-live2d",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=live2d/agent-harness",
+      "requires": "Python 3.10+"
+    },
+    {
+      "name": "tigris",
+      "display_name": "Tigris",
+      "description": "Object storage management — buckets, objects, presigned URLs, snapshots, IAM, scoped access keys. Wraps the official `tigris` CLI (S3-compatible, globally distributed, no egress fees)",
+      "entry_point": "cli-anything-tigris",
+      "install_cmd": "pip install git+https://github.com/HKUDS/CLI-Anything.git#subdirectory=tigris/agent-harness",
+      "requires": "Tigris CLI on PATH (`npm install -g @tigrisdata/cli` or `brew install tigrisdata/tap/tigris`) + `tigris login`"
+    },
+    {
+      "name": "tinyfish",
+      "display_name": "TinyFish Web Agent",
+      "description": "All four TinyFish products from the terminal: web search, clean page extraction, natural-language browser automation, and remote CDP browser sessions — via the REST APIs.",
+      "entry_point": "cli-anything-tinyfish",
+      "install_cmd": "pip install cli-anything-tinyfish",
+      "requires": "TinyFish API key (free at https://agent.tinyfish.ai/api-keys)"
+    },
+    {
+      "name": "meerk40t",
+      "display_name": "MeerK40t",
+      "description": "Laser cutting/engraving via the real MeerK40t kernel — elements, operations, SVG/G-code export with placement guard, and real GRBL hardware control (detect, preflight check, jog, frame) with machine profiles and --json output",
+      "entry_point": "cli-anything-meerk40t",
+      "install_cmd": "pip install cli-anything-meerk40t",
+      "requires": "MeerK40t (installed automatically)"
+    },
+    {
+      "name": "palmier",
+      "display_name": "Palmier Pro",
+      "description": "Agent-native CLI harness for the Palmier Pro local MCP video editor — drive timeline editing, media, captions, and AI generation from the command line",
+      "entry_point": "cli-anything-palmier",
+      "install_cmd": "pip install git+https://github.com/workcr/palmier-cli-anything.git",
+      "requires": "Palmier Pro desktop app running its local MCP server at 127.0.0.1:19789, Python 3.10+"
+    },
+    {
+      "name": "magnific",
+      "display_name": "Magnific",
+      "description": "Agent-native CLI harness for Magnific's remote MCP media-generation server — generate and upscale images and video via mcpc OAuth without loading the full MCP schema each turn",
+      "entry_point": "cli-anything-magnific",
+      "install_cmd": "pip install git+https://github.com/workcr/magnific-cli-anything.git",
+      "requires": "Node.js + npm (for the mcpc transport), Python 3.10+, Magnific account (OAuth)"
+    }
+  ],
+  "CLI-Anything Public": [
+    {
+      "name": "feishu",
+      "display_name": "Feishu/Lark CLI",
+      "description": "Official Lark (Feishu) CLI for managing Lark apps, bots, and cloud resources from the terminal",
+      "entry_point": "lark-cli",
+      "package_manager": "npm",
+      "npm_package": "@larksuite/cli",
+      "install_cmd": "npm install -g @larksuite/cli",
+      "requires": "Node.js >= 16"
+    },
+    {
+      "name": "minimax-cli",
+      "display_name": "MiniMax CLI",
+      "description": "MiniMax AI platform CLI for managing tokens, models, and API interactions from the command line",
+      "entry_point": "minimax-cli",
+      "package_manager": "npm",
+      "npm_package": "minimax-cli",
+      "install_cmd": "npm install -g minimax-cli",
+      "requires": "Node.js >= 16, MINIMAX_API_KEY"
+    },
+    {
+      "name": "wecom",
+      "display_name": "WeCom CLI",
+      "description": "Official WeCom open-platform CLI for contacts, todos, meetings, messages, calendars, docs, and smart sheets",
+      "entry_point": "wecom-cli",
+      "package_manager": "npm",
+      "npm_package": "@wecom/cli",
+      "install_cmd": "npm install -g @wecom/cli",
+      "requires": "Node.js >= 18, WeCom account (currently limited rollout), optional Bot ID + Secret for bot flows"
+    },
+    {
+      "name": "x-twitter-scraper",
+      "display_name": "X Twitter Scraper CLI",
+      "description": "CLI for Twitter search, profile and follower exports, monitoring, webhooks, and approved X actions through Xquik. Not affiliated with X Corp.",
+      "entry_point": "x-twitter-scraper",
+      "package_manager": "go",
+      "install_cmd": "go install github.com/Xquik-dev/x-twitter-scraper-cli/cmd/x-twitter-scraper@v0.13.1",
+      "install_strategy": "command",
+      "requires": "Go 1.26.6+ or automatic Go toolchain downloads; Xquik API key or OAuth bearer token for API requests"
+    },
+    {
+      "name": "contentful",
+      "display_name": "Contentful CLI",
+      "description": "Official Contentful CLI for spaces, migrations, imports, exports, seeding, and environment management",
+      "entry_point": "contentful",
+      "package_manager": "npm",
+      "npm_package": "contentful-cli",
+      "install_cmd": "npm install -g contentful-cli",
+      "requires": "Node.js LTS, Contentful account and space access"
+    },
+    {
+      "name": "sanity",
+      "display_name": "Sanity CLI",
+      "description": "Official Sanity CLI for studios, datasets, schemas, imports, exports, and structured content workflows",
+      "entry_point": "sanity",
+      "package_manager": "npm",
+      "npm_package": "sanity",
+      "install_cmd": "npm install -g sanity",
+      "requires": "Node.js and npm, Sanity account/project access"
+    },
+    {
+      "name": "shopify",
+      "display_name": "Shopify CLI",
+      "description": "Official Shopify CLI for apps, themes, functions, extensions, and Hydrogen storefront workflows",
+      "entry_point": "shopify",
+      "package_manager": "npm",
+      "npm_package": "@shopify/cli",
+      "install_cmd": "npm install -g @shopify/cli",
+      "requires": "Node.js and npm, Shopify Partner/store access"
+    },
+    {
+      "name": "sentry",
+      "display_name": "Sentry CLI",
+      "description": "Official Sentry CLI for releases, sourcemaps, debug files, monitors, and org/project automation",
+      "entry_point": "sentry-cli",
+      "package_manager": "npm",
+      "npm_package": "@sentry/cli",
+      "install_cmd": "npm install -g @sentry/cli",
+      "requires": "Sentry account plus auth token/org/project access for most operations"
+    },
+    {
+      "name": "1password-cli",
+      "display_name": "1Password CLI",
+      "description": "Official 1Password CLI for vault access, secrets retrieval, item automation, and desktop-app-backed authentication",
+      "entry_point": "op",
+      "package_manager": "brew",
+      "install_cmd": "brew install --cask 1password-cli",
+      "install_strategy": "command",
+      "requires": "1Password account; desktop app integration recommended for biometric/system-auth sign-in"
+    },
+    {
+      "name": "android-cli",
+      "display_name": "Android CLI",
+      "description": "Official Android terminal interface for SDK setup, project creation, emulator/device management, app run/deploy workflows, docs access, and skill management for any agent",
+      "entry_point": "android",
+      "package_manager": "bundled",
+      "install_strategy": "bundled",
+      "requires": "Preview release; Linux x86_64, macOS arm64, or Windows x86_64. Android SDK / JDK requirements depend on the workflow you run."
+    },
+    {
+      "name": "generate-veo-video",
+      "display_name": "Generate Veo Video",
+      "description": "CLI for generating videos with Google Veo 3.1 via Vertex AI/Gemini — text-to-video, image-to-video, reference images, frame morphing, and video extension",
+      "entry_point": "generate-veo",
+      "package_manager": "uv",
+      "install_cmd": "uv tool install git+https://github.com/charles-forsyth/generate-veo-video.git",
+      "requires": "Python >= 3.10, uv, GOOGLE_CLOUD_PROJECT env var (GEMINI_API_KEY optional)"
+    },
+    {
+      "name": "suno",
+      "display_name": "Suno CLI",
+      "description": "CLI for generating music with Suno AI from lyrics and style prompts, with batch generation, status polling, downloads, and automatic MP3 tagging",
+      "entry_point": "suno",
+      "package_manager": "pip",
+      "install_cmd": "python3 -m pip install git+https://github.com/slauger/suno-cli.git",
+      "install_strategy": "command",
+      "requires": "Python 3 and a Suno API key from sunoapi.org"
+    },
+    {
+      "name": "elevenlabs",
+      "display_name": "ElevenLabs CLI",
+      "description": "Official ElevenLabs CLI for managing voice agents as code with local configs, templates, auth, push/pull sync, tests, widgets, and branch-aware workflows",
+      "entry_point": "elevenlabs",
+      "package_manager": "npm",
+      "npm_package": "@elevenlabs/cli",
+      "install_cmd": "npm install -g @elevenlabs/cli",
+      "requires": "Node.js and npm, ELEVENLABS_API_KEY or interactive login"
+    },
+    {
+      "name": "jimeng",
+      "display_name": "Jimeng / Dreamina CLI",
+      "description": "Official ByteDance AI image and video generation CLI — text-to-image, text-to-video, image-to-video, digital human, and intelligent canvas; domestic brand is Jimeng (即梦), international brand is Dreamina",
+      "entry_point": "dreamina",
+      "package_manager": "script",
+      "install_cmd": "curl -s https://jimeng.jianying.com/cli | bash",
+      "install_strategy": "command",
+      "requires": "Jimeng / Dreamina account and API key"
+    },
+    {
+      "name": "obsidian-cli",
+      "display_name": "Obsidian CLI",
+      "description": "Official Obsidian command line interface for vault automation, developer tools, screenshots, search, history, and plugin workflows",
+      "entry_point": "obsidian",
+      "package_manager": "bundled",
+      "install_strategy": "bundled",
+      "requires": "Obsidian 1.12.7+ installer, Obsidian desktop app running, and Command line interface enabled in Settings → General"
+    },
+    {
+      "name": "py4csr",
+      "display_name": "TraceCSR / Py4CSR CLI",
+      "description": "GxP-compliant agent harness for CDISC Clinical Study Report (CSR) and Tables/Figures/Listings (TFL) generation",
+      "entry_point": "tracecsr",
+      "package_manager": "pip",
+      "install_cmd": "pip install py4csr",
+      "requires": "Python >= 3.10"
+    },
+    {
+      "name": "deployhq",
+      "display_name": "DeployHQ CLI",
+      "description": "Deploy code, manage projects/servers, run and monitor deployments via the DeployHQ platform — for humans and AI agents",
+      "entry_point": "dhq",
+      "package_manager": "brew",
+      "install_cmd": "brew install deployhq/tap/dhq",
+      "install_strategy": "command",
+      "requires": "DeployHQ account (free tier available); Homebrew for the default install path"
+    },
+    {
+      "name": "obsidian-agent-cli",
+      "display_name": "Obsidian CLI",
+      "description": "Full-featured CLI for Obsidian — manage notes, canvases, Excalidraw diagrams, Kanban boards, periodic notes, git, tasks, and more. Includes an AI agent skill for persistent knowledge capture and project memory.",
+      "entry_point": "obsidian-agent",
+      "install_cmd": "pip install obsidian-agent-cli",
+      "requires": "Obsidian desktop app, Local REST API community plugin"
+    },
+    {
+      "name": "arcgis-pro",
+      "display_name": "ArcGIS Pro",
+      "description": "Agent-native CLI for ArcGIS Pro (ArcPy): professional cartography (layouts + map series), geoprocessing, and feature query/edit — plus a live-Pro MCP bridge that drives the open session.",
+      "entry_point": "cli-anything-arcgis-pro",
+      "package_manager": "pip",
+      "install_cmd": "pip install git+https://github.com/Jasper0122/CLI-Anything-Arcgis-Pro.git@v0.1.0",
+      "requires": "Windows only — ArcGIS Pro is Windows-only. Needs a licensed ArcGIS Pro install with ArcPy (its bundled arcgispro-py3 Python); the optional live-Pro MCP bridge additionally needs the .NET 8 SDK."
+    },
+    {
+      "name": "cloakbrowser",
+      "display_name": "CloakBrowser CLI",
+      "description": "Agent-friendly CLI for CloakBrowser — stealth Chromium that passes every bot detection test. Covers fingerprint flags, humanize behaviors, page operations, content extraction, cookies, storage, network, multi-page sessions, and CDP gateway.",
+      "entry_point": "cloak",
+      "package_manager": "npm",
+      "npm_package": "@dreamor/cloakbrowser-cli",
+      "install_cmd": "npm install -g @dreamor/cloakbrowser-cli cloakbrowser playwright-core",
+      "requires": "Node.js >= 20, cloakbrowser >= 0.3.0, playwright-core >= 1.40.0"
+    },
+    {
+      "name": "smithue-cli",
+      "display_name": "SmithUE CLI",
+      "description": "CLI tool for controlling Unreal Engine editor via SmithUE plugin. Enables AI agents to execute editor commands, list tools, search capabilities, and monitor editor status.",
+      "entry_point": "smithue-cli",
+      "package_manager": "npm",
+      "npm_package": "smithue-cli",
+      "install_cmd": "npm install -g smithue-cli",
+      "requires": "Node.js >=18; Unreal Engine with SmithUE plugin running (Windows only)"
+    },
+    {
+      "name": "browser-cdp",
+      "display_name": "Browser CDP",
+      "description": "Browser automation via raw Chrome DevTools Protocol — connects to YOUR existing Chrome, no extensions, no new browser, inherits all cookies and sessions",
+      "entry_point": "cli-anything-browser-cdp",
+      "package_manager": "pip",
+      "install_cmd": "pip install git+https://github.com/Uname58/cdp-agent-kit.git#subdirectory=contrib/cli-anything-harness/agent-harness",
+      "install_strategy": "command",
+      "requires": "Chrome/Chromium with --remote-debugging-port=9222, Python >= 3.10"
+    },
+    {
+      "name": "pieces",
+      "display_name": "Pieces OS CLI",
+      "description": "Agent-native CLI for Pieces OS — persistent long-term memory for developers. Search, create, and manage memory assets, snippets, and models via Pieces OS REST API.",
+      "entry_point": "cli-anything-pieces",
+      "install_cmd": "pip install git+https://github.com/goddardoven110907/cli-anything-pieces.git",
+      "requires": "Pieces OS running locally (http://localhost:39300)"
+    },
+    {
+      "name": "vivideo",
+      "display_name": "Vivideo CLI",
+      "description": "Vivideo AI video generation CLI — create avatar and text-to-video content from the terminal, scripts, CI, or agents. Supports auto and manual modes, model/avatar/voice/brand-kit listing, credit estimates, and status/wait polling.",
+      "entry_point": "vivideo",
+      "package_manager": "npm",
+      "npm_package": "@vivideo/cli",
+      "install_cmd": "npm install -g @vivideo/cli",
+      "requires": "Node.js >= 18.17, VIVIDEO_API_KEY"
+    }
+  ],
+  "nanobot-extension": [
+    {
+      "name": "hyperframes",
+      "display_name": "HyperFrames",
+      "description": "HTML-to-MP4 motion graphics CLI for creating, previewing, and rendering browser-based video compositions.",
+      "entry_point": "hyperframes",
+      "package_manager": "npm",
+      "npm_package": "hyperframes",
+      "install_cmd": "npm install -g hyperframes",
+      "requires": "Node.js, Chrome or Chromium, and FFmpeg for final renders."
+    }
+  ]
+}
