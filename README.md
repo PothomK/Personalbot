@@ -1,10 +1,8 @@
-# Personalbot · Windows 本地 AI 工作台
+# Personalbot · 轻量级AI助手
 
 Personalbot 在本机浏览器里提供一个可以读项目、查文档、改文件和运行测试的聊天工作台。你可以直接与模型对话，也可以把话题关联到一个工作区，让助手根据文件和行号回答问题。
 
-**V4 聊天界面体验版**支持按话题保留文字草稿、阅读 Markdown 回答和单独复制代码。[下载 Windows x64 体验版](https://github.com/PothomK/Personalbot/raw/refs/heads/main/dist/Personalbot-Windows-x64.zip)
-
-窄窗口通过「对话列表」切换话题或打开设置。同一浏览器标签页内，文字草稿可在刷新后恢复，待发附件可在切换话题后继续使用。此前发布的稳定版为 [V3 应用目录版](https://github.com/PothomK/Personalbot/raw/bf613f9a4b2429c736c25030ace47b64b5fe183d/dist/Personalbot-v3-apps-Windows-x64.zip)。
+[下载 Windows x64 体验版](https://github.com/PothomK/Personalbot/raw/refs/heads/main/dist/Personalbot-Windows-x64.zip)
 
 ## 快速开始
 
@@ -62,4 +60,4 @@ python packaging/build.py --v4-preview
 
 输出文件为 `dist/Personalbot-Windows-x64.zip`。浏览器回归另需 Chrome 和 Python 的 `websockets` 包。运行 `python tests/chat_ui_browser.py --package dist/Personalbot-Windows-x64.zip` 可在临时用户目录验证聊天交互。
 
-项目采用 [MIT 许可证](LICENSE)。应用目录和管理组件移植自 nanobot 提交 `149d2b8`，nanobot、pypdf 及前端依赖的许可说明位于 `app/vendor/`，发行包另附 CPython 许可证。
+项目采用 [MIT 许可证](LICENSE)。
