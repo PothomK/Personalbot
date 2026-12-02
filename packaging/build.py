@@ -40,7 +40,6 @@ def build(filename="Personalbot-v3-Windows-x64.zip"):
         shutil.copytree(ROOT/"app",target/"app",ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
         shutil.copy2(ROOT/"README.md",target/"README.md")
         shutil.copy2(ROOT/"LICENSE",target/"LICENSE")
-        shutil.copy2(ROOT/"ACCEPTANCE.md",target/"ACCEPTANCE.md")
         out=BUILD/filename
         tempzip=Path(tmp)/out.name
         with ZipFile(tempzip,"w",ZIP_DEFLATED) as archive:
@@ -51,9 +50,13 @@ def build(filename="Personalbot-v3-Windows-x64.zip"):
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apps-release", action="store_true", help="Write the Apps edition alongside the V3 release")
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument("--apps-release", action="store_true", help="Write the Apps edition alongside the V3 release")
+    edition.add_argument("--v4-preview", action="store_true", help="Build the V4 chat UI preview")
     args = parser.parse_args()
-    if args.apps_release:
+    if args.v4_preview:
+        build("Personalbot-Windows-x64.zip")
+    elif args.apps_release:
         build("Personalbot-v3-apps-Windows-x64.zip")
     else:
         build()

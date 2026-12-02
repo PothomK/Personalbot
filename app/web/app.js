@@ -3,6 +3,25 @@ const $ = id => document.getElementById(id);
 const sending = new Set();
 let state, active, generation = 0, timer, noticeTimer;
 let selectionWrite = Promise.resolve();
+let pendingSelection;
+const textDrafts = new Map();
+const draftPrefix = 'personalbot-text-draft:';
+function storeDraft(topic, text) {
+  if (topic == null) return;
+  if (text) textDrafts.set(topic, text);
+  else textDrafts.delete(topic);
+  try {
+    if (text) sessionStorage.setItem(draftPrefix + topic, text);
+    else sessionStorage.removeItem(draftPrefix + topic);
+  } catch {
+    // In a full or restricted tab store the current page can still retain the draft.
+  }
+}
+function readDraft(topic) {
+  if (textDrafts.has(topic)) return textDrafts.get(topic);
+  try { return sessionStorage.getItem(draftPrefix + topic) || ''; }
+  catch { return ''; }
+}
 function element(tag, text, cls) {
   const e = document.createElement(tag);
   e.textContent = text;
@@ -48,6 +67,12 @@ const browserSession = (async () => {
     body:JSON.stringify({ticket})});
   const data = await response.json();
   if (!response.ok) throw lockBrowser(data.error || '请重新双击 Personalbot。');
+  // A new launcher session can belong to a different local profile.
+  if (sessionStorage.getItem(key) !== data.result) {
+    for (const name of Object.keys(sessionStorage)) {
+      if (name.startsWith(draftPrefix)) sessionStorage.removeItem(name);
+    }
+  }
   sessionStorage.setItem(key, data.result);
   return data.result;
 })();
@@ -67,11 +92,23 @@ async function select(id) {
   // Persist fast successive clicks in order, then display the latest choice.
   const write = selectionWrite.catch(()=>{}).then(()=>api('select',{topic:id}));
   selectionWrite = write;
-  await write;
-  if (write !== selectionWrite) return;
-  document.querySelector('aside').hidden = true;
-  if (id !== active) { $('question').value = ''; $('directNet').checked=false; }
-  await refresh(id);
+  pendingSelection = write;
+  ++generation;
+  try {
+    await write;
+    if (write !== pendingSelection) return;
+    document.querySelector('aside').hidden = true;
+    await refresh(id, write);
+    if (write === pendingSelection && active === id) window.closeTopicNavigation?.();
+  } catch (err) {
+    if (write === pendingSelection) {
+      pendingSelection = null;
+      if (active != null) refresh(active).catch(notice);
+    }
+    throw err;
+  } finally {
+    if (write === pendingSelection) pendingSelection = null;
+  }
 }
 async function preview(turn,path,line) {
   const topic = active;
@@ -83,20 +120,18 @@ async function preview(turn,path,line) {
   $('source').querySelector('.line')?.scrollIntoView({block:'nearest'});
 }
 function answer(turn) {
-  const p = element('div','','msg');
+  const result = element('div', '', 'msg markdown-answer');
   const valid = new Set(turn.evidence);
-  for (const part of turn.answer.split(/(\[\[[^\]\n]+#L\d+\]\])/g)) {
-    const m = /^\[\[(.+)#L(\d+)\]\]$/.exec(part);
-    if (m && valid.has(m[1]+'#L'+m[2])) {
-      const source = turn.source_root;
-      const moved = source !== state.topics.find(t=>t.id===active).root;
-      const link = button(m[1]+':'+m[2]+(moved?' · 来自 '+source:''),()=>preview(turn.id,m[1],Number(m[2])),'cite');
-      link.title = (source || '') + ' / ' + m[1];
-      p.append(link);
-    }
-    else p.append(document.createTextNode(part));
-  }
-  return p;
+  const source = turn.source_root;
+  const moved = source && source !== state.topics.find(t => t.id === active)?.root;
+  result.append(PersonalbotMarkdown.render(turn.answer, (path, line) => {
+    if (!valid.has(path + '#L' + line)) return null;
+    const label = path + ':' + line + (moved ? ' · 来自 ' + source : '');
+    const link = button(label, () => preview(turn.id, path, Number(line)), 'cite');
+    link.title = (source || '') + ' / ' + path;
+    return link;
+  }));
+  return result;
 }
 const collapsed = new Set();
 function workspaceName(path) { return path.split(/[\\/]/).filter(Boolean).at(-1) || path; }
@@ -125,6 +160,8 @@ function openDelete(t) {
   $('confirmDelete').onclick = async () => {
     try {
       const next = await api('delete_topic',{topic:t.id});
+      storeDraft(t.id, '');
+      if (active === t.id) $('question').value = '';
       $('deleteDialog').close();
       if (active === t.id) await select(next);
       else await refresh(active);
@@ -222,6 +259,87 @@ function renderSidebar() {
     return box;
   }));
 }
+// Only the final turn can be retried or gain output. Earlier turns stay in the DOM.
+let chatScope, completedCount = 0, completedId, lastTurnView, sidebarKey;
+function updateTurn(view, turn, topic, last) {
+  const old = view.rows;
+  view.rows = new Map();
+  let anchor = view.start;
+  function part(key, signature, draw) {
+    let block = old.get(key);
+    old.delete(key);
+    if (!block || block.signature !== signature) {
+      const fragment = document.createDocumentFragment();
+      draw(fragment);
+      const nodes = Array.from(fragment.childNodes);
+      anchor.after(fragment);
+      block?.nodes.forEach(node => node.remove());
+      block = {signature, nodes};
+    }
+    if (block.nodes.length) anchor = block.nodes.at(-1);
+    view.rows.set(key, block);
+  }
+  part('question', turn.question, box => box.append(element('div',turn.question,'msg user')));
+  if (turn.attachments?.length) {
+    part('attachments', JSON.stringify(turn.attachments), box => AttachmentUI.links(box,turn,topic.id));
+  }
+  turn.events.forEach((ev,index) => {
+    const running = turn.status === 'running';
+    const elapsed = running && ev.workspace && !ev.ended ? Math.round(Date.now()/1000 - ev.started) : null;
+    const signature = JSON.stringify([ev, (ev.card || ev.direct || ev.run_id) ? running : null, elapsed]);
+    part(index, signature, box => {
+      if (window.operations) {
+        window.operations.render(ev,turn,box);
+        window.renderWebSources?.(box,ev);
+      } else {
+        const label = {running:'执行中',done:'已完成',error:'失败'}[ev.status];
+        box.append(element('div',label+' · '+ev.tool+' '+(ev.path || '')+' '+(ev.detail || ''),'tool'));
+      }
+    });
+  });
+  if (turn.status==='running' && !turn.question.startsWith('!')) {
+    part('waiting', true, box => box.append(element('p','等待模型回复…','tool')));
+  }
+  if (turn.answer) {
+    part('answer', JSON.stringify([turn.answer, turn.evidence, turn.source_root]), box => box.append(answer(turn)));
+  }
+  if (turn.detail) part('detail', turn.detail, box => box.append(element('p',turn.detail)));
+  if (last && !topic.archived && turn.status==='error' && topic.root===turn.source_root
+      && !turn.events.some(ev=>ev.effect)) {
+    part('retry', true, box => box.append(button('重试',()=>send(true))));
+  }
+  for (const block of old.values()) block.nodes.forEach(node => node.remove());
+}
+function renderHistory(topic, chat) {
+  const turns = state.turns;
+  const scope = JSON.stringify([topic.id,topic.root,topic.archived]);
+  if (scope !== chatScope || (completedCount && turns[completedCount-1]?.id !== completedId)
+      || (lastTurnView && turns[completedCount]?.id !== lastTurnView.id)) {
+    chat.replaceChildren();
+    chatScope = scope;
+    completedCount = 0;
+    lastTurnView = null;
+  }
+  if (!turns.length) {
+    if (!chat.firstChild) chat.append(element('p',topic.root?'想先了解项目的哪一部分？':'从一个问题开始','empty'));
+    return;
+  }
+  if (chat.firstElementChild?.classList.contains('empty')) chat.firstElementChild.remove();
+  for (let i = completedCount; i < turns.length; i++) {
+    const turn = turns[i], last = i === turns.length-1;
+    if (!lastTurnView) {
+      const start = document.createComment('turn ' + turn.id);
+      chat.append(start);
+      lastTurnView = {id:turn.id, start, rows:new Map()};
+    }
+    updateTurn(lastTurnView, turn, topic, last);
+    if (!last) {
+      completedCount = i + 1;
+      completedId = turn.id;
+      lastTurnView = null;
+    }
+  }
+}
 function render() {
   const t = state.topics.find(v=>v.id===active);
   $('title').textContent=t.title;
@@ -234,57 +352,59 @@ function render() {
   $('restore').onclick=()=>archive(t).catch(notice);
   $('composer').hidden=!!t.archived;
   $('pendingFiles').hidden=!!t.archived;
-  renderSidebar();
-  const chat=$('chat'), bottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<55;
-  const focusedControl = document.activeElement?.closest('.terminal-controls') ? document.activeElement : null;
-  chat.replaceChildren();
-  if (!state.turns.length) chat.append(element('p',t.root?'想先了解项目的哪一部分？':'从一个问题开始','empty'));
-  for (const turn of state.turns) {
-    chat.append(element('div',turn.question,'msg user'));
-    AttachmentUI.links(chat,turn,active);
-    for (const ev of turn.events) if (window.operations) {
-      window.operations.render(ev,turn,chat);
-      window.renderWebSources?.(chat,ev);
-    }
-    else chat.append(element('div',({running:'执行中',done:'已完成',error:'失败'}[ev.status])+' · '+ev.tool+' '+(ev.path || '')+' '+(ev.detail || ''),'tool'));
-    if (turn.status==='running' && !turn.question.startsWith('!')) chat.append(element('p','等待模型回复…','tool'));
-    if (turn.answer) chat.append(answer(turn));
-    if (turn.detail) chat.append(element('p',turn.detail));
-    if (!t.archived && turn.status==='error' && turn===state.turns.at(-1)
-        && t.root===turn.source_root && !turn.events.some(ev=>ev.effect)) {
-      chat.append(button('重试',()=>send(true)));
-    }
+  const nextSidebarKey = JSON.stringify([active,state.topics]);
+  if (sidebarKey !== nextSidebarKey) {
+    renderSidebar();
+    sidebarKey = nextSidebarKey;
   }
+  const chat=$('chat'), bottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<55;
+  const focusedControl = chat.contains(document.activeElement) ? document.activeElement : null;
+  renderHistory(t, chat);
   AttachmentUI.render(active,state.settings);
-  if (focusedControl?.isConnected) focusedControl.focus({preventScroll:true});
+  if (focusedControl?.isConnected && document.activeElement!==focusedControl) focusedControl.focus({preventScroll:true});
   composerState();
   if (bottom) chat.scrollTop=chat.scrollHeight;
 }
-async function refresh(id) {
+async function refresh(id, selection) {
+  if (pendingSelection && selection !== pendingSelection) return;
   const version=++generation;
   clearTimeout(timer);
   const s=await api('state',{topic:id});
   if (version!==generation) return;
+  if (s.active !== active) {
+    $('question').value = readDraft(s.active);
+    $('directNet').checked = false;
+  } else if (state.topics.find(t=>t.id===active)?.root !== s.topics.find(t=>t.id===active)?.root) {
+    $('directNet').checked = false;
+  }
   state=s; active=s.active; render();
   if (s.turns.at(-1)?.status==='running') timer=setTimeout(()=>refresh(active).catch(notice),300);
 }
-async function send(retry=false) {
+async function send(retry=false, generatedText) {
   const topic=active;
-  if(sending.has(topic)) return;
+  if (!state || sending.has(topic) || state.turns.at(-1)?.status==='running') return;
   const epoch=state.topics.find(t=>t.id===topic).epoch;
-  const text=$('question').value;
+  const fromComposer=!retry && generatedText === undefined;
+  const text=generatedText ?? $('question').value;
+  const direct_network=fromComposer && text.trimStart().startsWith('!') && $('directNet').checked;
+  if (fromComposer) storeDraft(topic, text);
   sending.add(topic);
   composerState();
   setAddMenu(false);
   try {
-    const files=retry?[]:await AttachmentUI.prepare(topic,state.settings);
-    const direct_network = !retry && text.trimStart().startsWith('!') && $('directNet').checked;
+    const files=fromComposer ? await AttachmentUI.prepare(topic,state.settings) : [];
     await api('chat',{topic,epoch,text,retry,files,direct_network});
-    if (active===topic) $('directNet').checked=false;
-    if(!retry) AttachmentUI.clear(topic);
-    if (active===topic) {
-      $('question').value=''; await refresh(topic);
+    if (fromComposer) {
+      AttachmentUI.clear(topic);
+      if (readDraft(topic) === text) {
+        storeDraft(topic, '');
+        if (active === topic && $('question').value === text) {
+          $('question').value='';
+          $('directNet').checked=false;
+        }
+      }
     }
+    if (active===topic) await refresh(topic);
   } finally {
     sending.delete(topic);
     composerState();
@@ -294,8 +414,8 @@ window.analyzeTerminal = async function(turn) {
   if (turn.topic!==active) return;
   const run = turn.events.find(ev=>ev.tool==='run_terminal' && ev.direct);
   if (!run) return;
-  $('question').value = '请分析以下命令的结果。\n'+turn.question.slice(1)+'\n退出码 '+(run.exit_code??'未知')+'\n'+(run.output || run.detail || '').slice(-3000);
-  await send();
+  const prompt = '请分析以下命令的结果。\n'+turn.question.slice(1)+'\n退出码 '+(run.exit_code??'未知')+'\n'+(run.output || run.detail || '').slice(-3000);
+  await send(false, prompt);
 };
 function composerState() {
   const busy=sending.has(active);
@@ -311,9 +431,16 @@ function form(id,action) {
   $(id).onsubmit=e=>{e.preventDefault();action().catch(notice)};
 }
 form('composer',()=>send());
-$('question').addEventListener('input',composerState);
-$('question').addEventListener('pointerdown', e => e.currentTarget.classList.add('pointer-focus'));
-$('question').addEventListener('blur', e => e.currentTarget.classList.remove('pointer-focus'));
+$('question').addEventListener('input',()=>{
+  storeDraft(active, $('question').value);
+  if (state) composerState();
+});
+// Textareas match :focus-visible even after a click. Track Tab navigation so
+// mouse/touch actions that focus the editor indirectly also keep it neutral.
+document.addEventListener('keydown', event => {
+  if (event.key === 'Tab') $('question').classList.add('keyboard-focus');
+}, true);
+document.addEventListener('pointerdown', () => $('question').classList.remove('keyboard-focus'), true);
 $('question').onkeydown=e=>{if(e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();$('composer').requestSubmit()}};
 
 // Filter the @ picker using the same workspace grants as the conversation.

@@ -161,7 +161,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return self.send_error(403)
         files = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
-        for module in ("operations","attachments","skills","extensions","terminal","webtools","apps"):
+        files["/marked.umd.js"] = "marked.umd.js", "text/javascript"
+        for module in ("operations","attachments","skills","extensions","terminal","webtools","apps","markdown","sidebar"):
             for ext,mime in (("js","text/javascript"),("css","text/css")):
                 filename = module + "." + ext
                 files["/"+filename] = filename,mime

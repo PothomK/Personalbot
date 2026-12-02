@@ -1,0 +1,57 @@
+.msg.markdown-answer {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.72;
+}
+
+.markdown-answer > :first-child { margin-top: 0; }
+.markdown-answer > :last-child { margin-bottom: 0; }
+.markdown-answer :is(p, ul, ol, blockquote, .md-code-block, .md-table) { margin: .75em 0; }
+.markdown-answer :is(h1, h2, h3, h4, h5, h6) { line-height: 1.35; margin: 1.25em 0 .45em; }
+.markdown-answer h1 { font-size: 1.45em; }
+.markdown-answer h2 { font-size: 1.25em; }
+.markdown-answer :is(h3, h4, h5, h6) { font-size: 1.1em; }
+.markdown-answer :is(ul, ol) { padding-inline-start: 1.7em; }
+.markdown-answer li + li { margin-top: .24em; }
+.markdown-answer li :is(ul, ol) { margin: .25em 0; }
+.markdown-answer a { color: var(--link-color, #19615b); text-underline-offset: .16em; }
+.markdown-answer blockquote {
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.markdown-answer code { font: .9em/1.6 Consolas, monospace; }
+.markdown-answer :not(pre) > code {
+  border-radius: 4px;
+  padding: .08em .28em;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.markdown-answer .md-code-block, .markdown-answer .md-table {
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.markdown-answer .md-code-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: .35em .8em;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-size: .85em;
+}
+.markdown-answer .md-code-tools button { flex: none; padding: .18em .55em; }
+.markdown-answer pre {
+  padding: .75em 1em;
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.markdown-answer .md-table { overflow-x: auto; }
+.markdown-answer table { width: 100%; border-spacing: 0; font-size: .95em; }
+.markdown-answer :is(td, th) { padding: .4em .7em; text-align: start; }
+.markdown-answer .md-align-center { text-align: center; }
+.markdown-answer .md-align-right { text-align: right; }
+.markdown-answer th { background: color-mix(in srgb, currentColor 6%, transparent); }
+.markdown-answer td { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }

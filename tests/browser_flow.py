@@ -132,7 +132,7 @@ def exercise(tmp):
         profile=tmp/"chrome"
         chrome=subprocess.Popen([r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             "--headless=new","--disable-gpu","--disable-extensions","--no-first-run",
-            "--disable-background-networking","--remote-debugging-port=0",
+            "--disable-background-networking","--window-size=1400,1000","--remote-debugging-port=0",
             "--user-data-dir="+str(profile),browser_url(url,address.parent) if secured else url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         port=wait(lambda:(profile/"DevToolsActivePort").read_text().splitlines()[0])
         target=wait(lambda:next((v for v in json.load(urllib.request.urlopen("http://127.0.0.1:"+port+"/json/list")) if v["url"]==url+"/"),None))
@@ -198,7 +198,11 @@ def exercise(tmp):
                 return "Array.from(document.querySelectorAll('button.group-toggle')).find(b=>b.title==="+json.dumps(str(root))+")"
             def click_group(root, cls):
                 target = group_toggle(root)+".closest('.group-heading').querySelector("+json.dumps("."+cls)+")"
-                js("(()=>{const el="+target+";el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).click()})()")
+                js("(()=>{const el="+target+";el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();"
+                   "const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                   "if(!r.width || !r.height || hit?.closest('button')!==el.closest('button')) "
+                   "throw Error('Sidebar click missed '+el.className+' at viewport '+innerWidth+'x'+innerHeight+'; bounds '+JSON.stringify(r));"
+                   "hit.click()})()")
             click_group(project,'group-add')
             wait(lambda:js("state.turns.length===0 && !!state.topics.find(t=>t.id===active).root"))
             child=js("active")

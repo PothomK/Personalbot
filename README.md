@@ -2,13 +2,15 @@
 
 Personalbot 在本机浏览器里提供一个可以读项目、查文档、改文件和运行测试的聊天工作台。你可以直接与模型对话，也可以把话题关联到一个工作区，让助手根据文件和行号回答问题。
 
-**当前版本为 V3 应用目录版。** [下载 Windows x64 压缩包](https://github.com/PothomK/Personalbot/raw/refs/heads/main/dist/Personalbot-v3-apps-Windows-x64.zip)
+**V4 聊天界面体验版**支持按话题保留文字草稿、阅读 Markdown 回答和单独复制代码。[下载 Windows x64 体验版](https://github.com/PothomK/Personalbot/raw/refs/heads/main/dist/Personalbot-Windows-x64.zip)
+
+窄窗口通过「对话列表」切换话题或打开设置。同一浏览器标签页内，文字草稿可在刷新后恢复，待发附件可在切换话题后继续使用。此前发布的稳定版为 [V3 应用目录版](https://github.com/PothomK/Personalbot/raw/bf613f9a4b2429c736c25030ace47b64b5fe183d/dist/Personalbot-v3-apps-Windows-x64.zip)。
 
 ## 快速开始
 
 1. 完整解压 ZIP，双击 `Personalbot.exe`，浏览器会打开本机工作台。包内自带 Python，普通聊天只需要可用的模型接口。
 2. 打开「模型与偏好」，选择服务商，填写支持工具调用的模型 ID、API 基础地址和服务所需的密钥。选择「保存并测试连接」，成功时会显示「工具调用往返成功」。自定义地址填写到 API 根路径，程序会追加 `/chat/completions`。
-3. 点击「新建对话」。要了解一个项目，从输入框旁的「＋」选择工作区，再问「这个项目从哪里启动？请引用文件和行号」。点击回答中的源码引用，可以查看磁盘上对应的代码。
+3. 点击「新建对话」。在输入框中写下问题，按 Enter 或点右下角的上箭头发送。要了解一个项目，从输入框左下角的「＋」选择工作区，再问「这个项目从哪里启动？请引用文件和行号」。点击回答中的源码引用，可以查看磁盘上对应的代码。
 
 关闭浏览器标签页后，服务会继续运行。再次双击程序可重新打开工作台。升级时先在旧版左下角点「退出服务」，再解压并启动新版。同一 Windows 用户会继续使用原有话题、配置和附件。
 
@@ -52,12 +54,12 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-使用官方 **64 位 CPython 3.12** 和 Windows 自带的 .NET Framework C# 编译器构建当前应用目录版：
+使用官方 **64 位 CPython 3.12** 和 Windows 自带的 .NET Framework C# 编译器构建 V4 体验版。
 
 ```powershell
-python packaging/build.py --apps-release
+python packaging/build.py --v4-preview
 ```
 
-输出文件为 `dist/Personalbot-v3-apps-Windows-x64.zip`。浏览器回归另需 Chrome 和 Python 的 `websockets` 包。离线检查可单独运行，例如 `python tests/web_public.py`。真实模型、Docker、公开网页服务和 MCP 的测试环境及覆盖范围见 [Windows 验收记录](ACCEPTANCE.md)。
+输出文件为 `dist/Personalbot-Windows-x64.zip`。浏览器回归另需 Chrome 和 Python 的 `websockets` 包。运行 `python tests/chat_ui_browser.py --package dist/Personalbot-Windows-x64.zip` 可在临时用户目录验证聊天交互。
 
 项目采用 [MIT 许可证](LICENSE)。应用目录和管理组件移植自 nanobot 提交 `149d2b8`，nanobot、pypdf 及前端依赖的许可说明位于 `app/vendor/`，发行包另附 CPython 许可证。
