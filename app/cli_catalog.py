@@ -24,7 +24,7 @@ PIP_SOURCE = re.compile(r"git\+https://github\.com/[\w.-]+/[\w.-]+(?:@[\w./-]+)?
 # Useful without a registry connection. Bundled entries only check the selected image.
 STARTERS = [
     dict(name="python", display_name="Python", entry_point="python3", package_manager="bundled",
-         description="在项目副本中分析数据、检查脚本。", requires="带 Python 3 的工具链镜像",
+         description="在项目副本中分析数据、检查脚本。", requires="沙盒随附的 Python 3",
          example="@python 显示当前 Python 版本。"),
     dict(name="csvkit", display_name="CSV 数据统计", entry_point="csvstat", install_cmd="pip install csvkit",
          description="统计 CSV 的行数、列类型和缺失值。", requires="Python 3、venv 和 pip",
@@ -75,7 +75,7 @@ def normalize(row, source):
     requirements = short(row.get("requires"), 400)
     return dict(name=name, title=short(row.get("display_name"), 100) or name, command=command,
                 description=short(row.get("description"), 600), source=source, requirements=requirements,
-                supported=supported, reason="" if supported else "此安装方式或入口程序暂不支持当前 Linux 隔离环境。",
+                supported=supported, reason="" if supported else "此安装方式或入口程序暂不支持当前 Windows 隔离环境。",
                 strategy=strategy, package=package,
                 example=short(row.get("example"), 280) if source == "Personalbot" else f"@{name} 显示帮助并用中文说明常用操作。")
 

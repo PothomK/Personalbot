@@ -21,16 +21,63 @@ VENDOR = Path(__file__).parent / "vendor"
 PRESETS = {row["name"]: row for row in json.loads((VENDOR / "nanobot-mcp-presets.json").read_text("utf-8"))}
 ZH = json.loads((VENDOR / "nanobot-mcp-zh.json").read_text("utf-8"))
 
+# Keep upstream definitions intact: saved connections still resolve their
+# credential fields, package, and tool filters from the preset they were given.
+PRESETS["brave-search-http"] = {
+    "name": "brave-search-http", "display_name": "Brave Search", "category": "web",
+    "description": "连接自托管的 Brave 搜索服务", "transport": "streamableHttp",
+    "docs_url": "https://github.com/brave/brave-search-mcp-server#available-scripts",
+    "brand_domain": "brave.com", "brand_color": "#FB542B", "install_supported": True,
+    "server": {"type": "streamableHttp", "url": "http://127.0.0.1:8080/mcp", "auth": "none", "tool_timeout": 45},
+    "fields": [{"name": "service_url", "label": "服务地址（可选）", "target": ["url", "url"],
+                "secret": False, "required": False, "placeholder": "http://127.0.0.1:8080/mcp"}],
+    "requires": "已启动 Brave Search MCP 的 HTTP 模式，并在服务端配置 Brave API 密钥",
+}
+
+# Reviewed for the transport, authentication and dependencies Personalbot can
+# provide. The original visible summary must fit 48 characters; the explicitly
+# requested remote GitHub integration has a shorter Chinese summary here.
+# The shipped client failed OAuth discovery for monday (TLS) and WordPress.com
+# (HTTP 403) in release checks; both retain their original saved definitions.
+CATALOG = {
+    "github-remote": ("开发者工具", "管理 GitHub 仓库、议题和拉取请求"),
+    "exa": ("开发者工具", "搜索网页并提取正文"),
+    "brave-search-http": ("开发者工具", "搜索网页和新闻，需自托管 HTTP 服务并在服务端配置密钥"),
+    "microsoft-learn": ("开发者工具", "搜索和读取微软技术文档"),
+    "browserbase": ("开发者工具", "自动操作云端浏览器"),
+    "playwright": ("开发者工具", "使用隔离环境内的浏览器操作离线页面"),
+    "firecrawl": ("开发者工具", "搜索、抓取网站并提取网页内容"),
+    "parallel-search": ("开发者工具", "搜索网页并读取相关页面"),
+    "tavily": ("开发者工具", "搜索并提取网页内容"),
+    "linear": ("项目协作", "跟踪项目、任务和评论"),
+    "todoist": ("项目协作", "管理待办事项、项目和提醒"),
+    "ticktick": ("项目协作", "管理任务、项目和日历"),
+    "airtable": ("项目协作", "查找和更新数据表中的记录"),
+    "figma": ("设计与创作", "从启用 MCP 的 Figma 桌面端读取设计"),
+    "xmind": ("设计与创作", "创建和编辑云端思维导图"),
+    "higgsfield": ("设计与创作", "生成图像、视频和音频"),
+    "notion": ("知识管理", "读取和更新工作区"),
+    "readwise": ("知识管理", "检索阅读文档和标注"),
+    "wpvibe": ("网站与发布", "读取和管理已连接的 WordPress 站点"),
+    "hostinger-mail": ("邮件与通讯", "管理邮件、邮箱和联系人"),
+}
+
 
 def catalog():
+    from extensions import load
+    with db() as c:
+        saved = {item.get("preset") for item in load(c)["items"].values()}
+    saved_only = [name for name in PRESETS if name in saved and name not in CATALOG]
     rows = []
-    for p in PRESETS.values():
+    for name in [*CATALOG, *saved_only]:
+        p = PRESETS[name]
+        category, description = CATALOG.get(name, ("已保存的预设", ZH.get(name, p["description"])))
         server = p["server"]
         fields = [dict(name=f["name"], label=f["label"], required=f.get("required", True),
                        secret=f.get("secret", True), placeholder=f.get("placeholder", ""))
                   for f in p.get("fields", [])]
-        rows.append(dict(name=p["name"], display_name=p["display_name"], category=p["category"],
-                         description=ZH.get(p["name"], p["description"]), docs_url=p["docs_url"],
+        rows.append(dict(name=name, display_name=p["display_name"], category=category,
+                         description=description, docs_url=p["docs_url"],
                          transport=p["transport"], auth=server.get("auth", "credentials" if fields else "none"),
                          required_fields=fields, requires=p.get("requires", ""), note=p.get("note", ""),
                          dependency_package=mcp_dependencies.package(p),
@@ -142,7 +189,7 @@ def safe_config(name, server, fields, values):
 def connect(a):
     from extensions import load, item_by_id, register, persist
     p = PRESETS.get(a.get("preset"))
-    if not p or not p["install_supported"]:
+    if not p or not p["install_supported"] or (p["name"] not in CATALOG and not a.get("id")):
         raise Notice("未找到可连接的 MCP 预设。")
     fields, created, obsolete = p.get("fields", []), [], []
     try:
@@ -180,8 +227,7 @@ def connect(a):
                             auth_generation=secrets.token_hex(10), mcp_field_refs=retained,
                             checked=False, tools={}, revision=item["revision"] + 1)
                 item.pop("error", None)
-                for grants in data["workspaces"].values():
-                    grants.pop(item["id"], None)
+                data["global_mcp"].pop(item["id"], None)
                 persist(c, data)
     except Exception:
         delete_refs(created)
@@ -325,8 +371,7 @@ def update_custom(a):
             for key in ("url", "command", "args", "error"):
                 item.pop(key, None)
             item.update(cfg, mcp_field_refs=saved, tools={}, checked=False, revision=item["revision"]+1)
-            for grants in data["workspaces"].values():
-                grants.pop(item["id"], None)
+            data["global_mcp"].pop(item["id"], None)
             persist(c, data)
     except Exception:
         delete_refs(created)

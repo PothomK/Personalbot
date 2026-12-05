@@ -1,7 +1,7 @@
 """Formal WebUI flow from an MCP catalog row to an approved chat tool call.
 
 By default use a real loopback MCP SDK server. --live selects Microsoft Learn.
-Only model decisions are scripted. --package verifies the standalone ZIP.
+The model is scripted. Source-mode tests stub the unrelated sandbox preflight. --package verifies the standalone ZIP.
 """
 import argparse
 import json
@@ -11,6 +11,7 @@ import threading
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from apps_dialog import grant_search_tool
 from browser_flow import wait
@@ -25,7 +26,10 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if request["messages"][-1]["role"] == "tool":
+        if request["messages"][-1]["content"] == "继续查文档":
+            assert not any(t["function"]["name"].startswith("mcp_") for t in request["tools"])
+            message = {"role":"assistant", "content":"本轮没有指定插件。"}
+        elif request["messages"][-1]["role"] == "tool":
             value = json.loads(request["messages"][-1]["content"])
             assert value.get("text"), value
             message = {"role":"assistant", "content":value["text"][:140]}
@@ -58,7 +62,9 @@ def exercise(tmp, live, package):
         # Import a plugin-style connection so the default test requires no internet.
         if fixture:
             server.dispatch("ext_import", {"servers":{name:fixture}})
-        with open_ui(tmp,server,package) as (_, entry), browser(entry,tmp/"chrome") as tab:
+        import terminal
+        preflight = nullcontext() if package else patch.object(terminal, "probe", return_value=None)
+        with preflight, open_ui(tmp,server,package) as (_, entry), browser(entry,tmp/"chrome") as tab:
             js = tab.js
             def until(expr, timeout=15):
                 try:
@@ -69,9 +75,9 @@ def exercise(tmp, live, package):
                 until(expr + " && !(" + expr + ").disabled")
                 js("(" + expr + ").click()")
             js("window.uiErrors=[]; window.addEventListener('error', e=>uiErrors.push(e.message))")
+            until("$('extensionsOpen').onclick")
             js("$('extensionsOpen').click()")
-            until("document.querySelectorAll('article[data-app-name]').length >= 130")
-            assert js("!!document.querySelector('article[data-app-name=notion]')")
+            until("document.querySelector('article[data-app-name=microsoft-learn]')")
             title = "Microsoft Learn" if live else name
             grant_search_tool(js,until,title,wanted)
             print("Catalog, connection, discovery and workspace grant verified:",name,flush=True)
@@ -83,10 +89,13 @@ def exercise(tmp, live, package):
             js("document.querySelector('.approval-actions button').click()")
             until("state.turns.at(-1)?.status === 'done'",60)
             assert js("state.turns.at(-1).events.some(e=>e.tool.startsWith('mcp_') && e.status==='done' && e.mcp_result)")
+            tab.send("继续查文档")
+            until("state.turns.at(-1)?.answer === '本轮没有指定插件。'",25)
+            assert not js("state.turns.at(-1).events.some(e=>e.tool.startsWith('mcp_'))")
             checked = js("api('new',{root:"+json.dumps(str(other))+"})")
             state = js("api('ext_state',{topic:"+str(checked)+"})")
-            assert not any(item["enabled"] for item in state["items"])
-            print("Composer @, explicit approval, tool result and second-workspace isolation verified.",flush=True)
+            assert any(item["enabled"] and item["name"] == name for item in state["items"])
+            print("Composer @, explicit approval, tool result and global grant verified.",flush=True)
         model.shutdown()
 
 

@@ -25,7 +25,7 @@ def build(filename="Personalbot-v3-Windows-x64.zip"):
         compiler=Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         subprocess.run([str(compiler),"/nologo","/target:winexe","/platform:x64","/reference:System.Windows.Forms.dll",
                         "/out:"+str(target/"Personalbot.exe"),str(ROOT/"packaging/Launcher.cs")],check=True)
-        for name in ("pythonw.exe","python312.dll","python3.dll","vcruntime140.dll","vcruntime140_1.dll","LICENSE.txt"):
+        for name in ("python.exe","pythonw.exe","python312.dll","python3.dll","vcruntime140.dll","vcruntime140_1.dll","LICENSE.txt"):
             shutil.copy2(RUNTIME/name,runtime)
         for name in ("_ctypes.pyd","_socket.pyd","_sqlite3.pyd","_ssl.pyd","_hashlib.pyd","select.pyd","pyexpat.pyd","_elementtree.pyd",
                      "_bz2.pyd","_lzma.pyd","_queue.pyd","unicodedata.pyd","libcrypto-3.dll","libffi-8.dll",
@@ -37,6 +37,10 @@ def build(filename="Personalbot-v3-Windows-x64.zip"):
                 if not EXCLUDE.intersection(rel.parts):
                     archive.write(src,rel.as_posix())
         (runtime/"python312._pth").write_text("python312.zip\n.\n../app\n",encoding="ascii")
+        # The guest gets its own copy and search path, including pip from the
+        # official CPython installation. The host keeps its isolated _pth.
+        wheel, = (RUNTIME/"Lib/ensurepip/_bundled").glob("pip-*.whl")
+        shutil.copy2(wheel, runtime)
         shutil.copytree(ROOT/"app",target/"app",ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
         shutil.copy2(ROOT/"README.md",target/"README.md")
         shutil.copy2(ROOT/"LICENSE",target/"LICENSE")
@@ -53,7 +57,15 @@ if __name__=="__main__":
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--apps-release", action="store_true", help="Write the Apps edition alongside the V3 release")
     edition.add_argument("--v4-preview", action="store_true", help="Build the V4 chat UI preview")
+    edition.add_argument("--chat-release", action="store_true")
+    edition.add_argument("--settings-release", action="store_true", help="Build the settings and chat layout edition")
     args = parser.parse_args()
+    if args.settings_release:
+        build("Personalbot-settings-Windows-x64.zip")
+        raise SystemExit
+    if args.chat_release:
+        build("Personalbot-chat-Windows-x64.zip")
+        raise SystemExit
     if args.v4_preview:
         build("Personalbot-Windows-x64.zip")
     elif args.apps_release:

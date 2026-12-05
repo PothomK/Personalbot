@@ -1,8 +1,8 @@
-#skillsDialog { width: min(620px, 95vw); }
-#skillsDialog header { display:flex; align-items:center; justify-content:space-between; }
-#skillsDialog summary { cursor:pointer; font-weight:600; padding:10px 0; }
-#skillsDialog details { border-top:1px solid #d6e0e4; margin-top:12px; }
-#skillLibrary > div, #skillResults > div { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; overflow-wrap:anywhere; }
-#skillsDialog textarea { resize:vertical; }
-#skillPreview { margin-top:16px; border-top:1px solid #cad7d9; }
-#skillPreview pre { max-height:19em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#f1f5f5; padding:10px; }
+.pb-skill-panel { display: grid; gap: 12px; }
+.pb-skill-panel form, .pb-skill-panel label { display: grid; gap: 6px; }
+.pb-skill-panel form { gap: 12px; }
+.pb-skill-panel form button { justify-self: start; }
+.pb-skill-panel details { border-top: 1px solid #d6e0e4; margin-top: 12px; }
+.pb-skill-panel summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+.pb-skill-panel pre { max-height: 19em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f5f5; padding: 10px; }
+.pb-skill-panel article { overflow-wrap: anywhere; }

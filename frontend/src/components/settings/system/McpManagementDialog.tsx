@@ -110,10 +110,7 @@ export function McpManagementDialog({
     .every((field) => Boolean(values[field.name]?.trim()));
   const initialTools = normalizeTools(preset.enabled_tools ?? []);
   const draftTools = normalizeTools([...selectedTools]);
-  const description = tx(
-    `settings.mcp.presetDescriptions.${preset.name}`,
-    preset.description || preset.note || preset.name,
-  );
+  const description = preset.description || preset.note || preset.name;
   const toolsDirty = initialTools.join("\n") !== draftTools.join("\n") ||
     [...selectedTools].some(name => (draftModes[name] || "ask") !== (item?.policies[name] || "ask"));
   const tabs: Array<{ value: McpManagementTab; label: ReactNode }> = [

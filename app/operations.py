@@ -22,7 +22,7 @@ EDIT = {"type":"function","function":{"name":"edit_files","description":
     "properties":{k:{"type":"string"} for k in ("op","path","old","new","text","to")},
     "required":["op","path"],"additionalProperties":False}}},"required":["operations"],"additionalProperties":False}}}
 SHELL = {"type":"function","function":{"name":"run_terminal","description":
-    "Run a command once in an isolated disposable workspace, offline by default. Request network only if necessary. Explain purpose.",
+    "Run a command once in an isolated Windows PowerShell workspace, offline by default. Request network only if necessary. Explain purpose.",
     "parameters":{"type":"object","properties":{"command":{"type":"string"},"purpose":{"type":"string"},
     "network":{"type":"boolean"}},"required":["command","purpose"],"additionalProperties":False}}}
 
@@ -60,7 +60,7 @@ def decide(tid, token, allow, paths):
         if not entry or tid != entry["scope"].tid or entry["ready"].is_set():
             raise Notice("这次审批已失效。")
         if allow and (not set(paths) <= entry["paths"] or
-                      entry["kind"]=="edit" and set(paths) != entry["paths"]):
+                      entry["kind"] in ("edit","chat_files") and set(paths) != entry["paths"]):
             raise Notice("批准范围与预览不一致。")
         entry["decision"] = list(dict.fromkeys(paths)) if allow else None
         entry["ready"].set()
@@ -181,6 +181,17 @@ def check_idle(c, tid):
         raise Notice("终端任务仍在进行。请先停止、完成审批或等待任务结束。")
 
 
+def approve_chat_files(scope, changes, event, save):
+    if scope.root:
+        return
+    with db() as c:
+        scope.check(c)
+        ask = topic(c,scope.tid)["access"]=="read"
+    if ask:
+        approval(scope,event,save,"chat_files",changes)
+        event["status"] = "running"
+
+
 def save_artifacts(scope,changes):
     outputs = [change for change in changes if change.after is not None]
     if not outputs:
@@ -204,6 +215,14 @@ def save_artifacts(scope,changes):
 
 
 def terminal_api(name, args):
+    if name == "terminal_open_client":
+        return terminal.open_client()
+    if name == "terminal_features":
+        return terminal.open_features()
+    if name in {"terminal_state", "terminal_qualify", "terminal_retry"}:
+        if name == "terminal_state":
+            return terminal.config()
+        return terminal.qualify(retry=name == "terminal_retry")
     tid = args.get("topic")
     with db() as c:
         row = topic(c,tid)
@@ -216,19 +235,8 @@ def terminal_api(name, args):
             if not blob:
                 raise Notice("找不到本次任务的产物。")
             return base64.b64encode(blob[0]).decode("ascii")
-        if not root:
-            raise Notice("请先选择工作区。")
-        if name == "terminal_state":
-            return terminal.config(root)
         if args.get("epoch") != row["epoch"] or row["archived"]:
             raise Notice("话题或权限已变化，请刷新。")
-    if name == "terminal_download_policy":
-        terminal.invoke(["pull",terminal.POLICY_IMAGE],timeout=600)
-        return True
-    if name in {"terminal_qualify","terminal_start"}:
-        if name == "terminal_start":
-            terminal.invoke(["desktop","start","--timeout","90"],timeout=100)
-        return terminal.qualify(root,args["image"],args.get("pull") is True)
     with terminal.guard:
         job = terminal.live.get(args.get("id"))
     if not job or job.tid != tid or job.root != root:
@@ -265,13 +273,13 @@ def _shell(scope, args, event, save, skill_files):
         approval(scope,event,save,"network",command=command,purpose=purpose)
     with tempfile.TemporaryDirectory(prefix="personalbot-run-") as tmp:
         dest = Path(tmp)
-        if dest.is_relative_to(Path(scope.root)):
+        if scope.root and dest.is_relative_to(Path(scope.root)):
             raise Notice("临时目录位于工作区内，无法安全创建副本。")
         with scope.guard():
-            baseline = snapshot(scope.root,dest)
+            baseline = snapshot(scope.root,dest) if scope.root else {}
             if skill_files:
                 folder = dest / ".personalbot-skills"
-                if os.path.lexists(Path(scope.root)/folder.name):
+                if scope.root and os.path.lexists(Path(scope.root)/folder.name):
                     raise Notice("工作区已有 .personalbot-skills，无法载入技能副本。")
                 folder.mkdir()
                 for name, data in skill_files.items():
@@ -306,12 +314,15 @@ def _shell(scope, args, event, save, skill_files):
             changes.append(Change(name,data,version,updated))
     written = []
     if changes:
+        approve_chat_files(scope,changes,event,save)
         event["artifact_id"] = save_artifacts(scope,changes)
         with db() as c:
             scope.check(c)
             writable = topic(c,scope.tid)["access"]=="write"
-        if writable:
+        if scope.root and writable:
             written = writeback(scope,event,save,changes)
+        elif not scope.root:
+            event["detail"] = "本次产物已保存到此话题，可下载。"
         else:
             event["detail"] = "只读话题的临时改动已丢弃。"
     return dict(output=event["output"][:6000],exit_code=result["exit_code"],written=written)

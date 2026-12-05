@@ -4,7 +4,7 @@ window.operations = (() => {
   const labels = {running:'执行中', done:'已完成', error:'已停止', approval:'等待审批'};
   const names = {edit_files:'编辑文件', run_terminal:'临时终端', read_file:'读文件',
     list_directory:'列出目录', search_text:'搜索文本', read_attachment:'阅读附件',
-    list_attachments:'查看附件清单', save_attachment_draft:'生成附件修改稿'};
+    list_attachments:'查看附件清单', save_attachment_draft:'生成附件修改稿', create_chat_file:'创建对话文件'};
 
   function changeView(change, checkbox) {
     const item = element('div', '', 'file-difference');
@@ -18,7 +18,7 @@ window.operations = (() => {
   function approvalCard(card, topic) {
     if (cards.has(card.id)) return cards.get(card.id);
     const box = element('section', '', 'approval-card');
-    const title = {edit:'批准后修改工作区文件', writeback:'选择要写回工作区的文件', network:'允许本次终端命令联网', public_query:'允许发送以下内容到网页服务', mcp:'允许本次 MCP 工具调用'};
+    const title = {chat_files:'允许将文件保存到此话题？', edit:'批准后修改工作区文件', writeback:'选择要写回工作区的文件', network:'允许本次终端命令联网', public_query:'允许发送以下内容到网页服务', mcp:'允许本次 MCP 工具调用'};
     box.append(element('h3', title[card.kind]), element('p', card.root, 'approval-path'));
     if (card.command) box.append(element('pre', card.command), element('p', card.purpose));
     if (card.kind === 'network') box.append(element('p', '仅限这次命令及其子进程。下一次命令默认断网。'));

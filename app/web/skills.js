@@ -32,7 +32,7 @@
     }
     if (Object.keys(p.servers).length) preview.append(element('h4','随附 MCP 服务'),element('pre',JSON.stringify(p.servers,null,2)));
     if (p.service_files?.length) preview.append(element('h4','本地 MCP 服务文件'),
-      element('p','服务从插件副本目录启动。项目副本位于容器内 /work，可通过 PERSONALBOT_WORKSPACE 访问。'),
+      element('p','服务从插件副本目录启动。项目副本位于沙盒内 C:/work，可通过 PERSONALBOT_WORKSPACE 访问。'),
       element('pre',p.service_files.join('\n')));
     preview.append(button('确认安装',async()=>{
       await api('skills_install',{token:p.token});

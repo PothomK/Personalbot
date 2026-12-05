@@ -1,10 +1,7 @@
 'use strict';
 (() => {
-  const dialog = document.createElement('dialog');
-  dialog.id = 'webToolsDialog';
-  dialog.setAttribute('aria-labelledby', 'webToolsTitle');
+  const dialog = $('webToolsDialog');
   dialog.innerHTML = `
-    <header><h2 id="webToolsTitle">网页搜索与阅读</h2><button type="button" id="closeWebTools">关闭</button></header>
     <form id="webSettings">
       <label class="vision"><input type="checkbox" id="webEnabled">启用公开网页工具</label>
       <label>搜索服务商<select id="webProvider"><option value="bing">Bing RSS（免密钥）</option><option value="brave">Brave Search</option></select></label>
@@ -17,7 +14,7 @@
     <form id="webReadForm"><label>测试正文 URL<input id="webUrl" type="url" placeholder="https://docs.python.org/3/library/unittest.html" required></label>
       <button>保存并测试本机正文提取</button></form>
     <div id="webReport" aria-live="polite"></div>`;
-  document.body.append(dialog);
+
 
   function showFields() {
     $('webBraveFields').hidden = $('webProvider').value !== 'brave';
@@ -60,15 +57,19 @@
     box.append(block);
   }
   window.renderWebSources = renderSources;
-  const open = button('网页工具', async () => {
-    const cfg = await api('web_config');
-    populate(cfg);
-    $('webReport').replaceChildren();
-    dialog.showModal();
-  });
-  open.id = 'openWebTools';
-  $('quit').before(open);
-  $('closeWebTools').onclick = () => dialog.close();
+  let loadVersion = 0;
+  window.loadWebSettings = async () => {
+    const version = ++loadVersion;
+    dialog.inert = true;
+    try {
+      const cfg = await api('web_config');
+      if (version !== loadVersion || dialog.hidden) return;
+      populate(cfg);
+      $('webReport').replaceChildren();
+    } finally {
+      if (version === loadVersion) dialog.inert = false;
+    }
+  };
   $('webProvider').onchange = showFields;
 
   async function submit(action) {

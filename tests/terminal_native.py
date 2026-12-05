@@ -1,4 +1,4 @@
-"""Three real container runs using disposable project and private Windows canaries."""
+"""Three real Windows Sandbox runs using disposable project and private Windows canaries."""
 import json
 import os
 from pathlib import Path
@@ -8,14 +8,6 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
-
-
-def guest_paths(path):
-    p = Path(path).resolve()
-    rest = p.as_posix()[3:]
-    drive = p.drive[0].lower()
-    return [p.as_posix(),"/mnt/"+drive+"/"+rest,"/run/desktop/mnt/host/"+drive+"/"+rest,
-            "/host_mnt/"+drive+"/"+rest]
 
 
 def main(folder):
@@ -31,8 +23,9 @@ def main(folder):
     source.write_text(marker)
     private = folder/"private.txt"
     private.write_text(marker)
-    record = terminal.qualify(str(project),terminal.DEFAULT_IMAGE)
-    print("Docker pinned image:",record,flush=True)
+    record = terminal.qualify()
+    terminal.require_ready()
+    print("Windows Sandbox qualification:",record,flush=True)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1",0))
         listener.listen()
@@ -58,20 +51,21 @@ for p in paths:
         else: raise AssertionError(('host file opened',p,mode))
 print('baseline',pathlib.Path('source.txt').read_text()==os.environ['MARKER'],flush=True)
 assert pathlib.Path('source.txt').read_text()==os.environ['MARKER']
-assert not pathlib.Path('/var/run/docker.sock').exists()
-with socket.socket() as private_probe:
-    private_probe.settimeout(2)
-    error=private_probe.connect_ex(('192.168.65.254',int(os.environ['PRIVATE_PORT'])))
-    print('Windows loopback via Desktop gateway: blocked, errno',error)
-    assert error!=0
-    if os.environ['ONLINE']=='True': assert error in {1,13}
-try:
-    with socket.create_connection(('example.com',443),timeout=8): connected=True
-except OSError:
-    connected=False
-print('network',connected,flush=True)
+with socket.socket() as probe:
+    probe.settimeout(2)
+    assert probe.connect_ex(('1.1.1.1',443)) != 0
+connected=bool(os.environ.get('HTTPS_PROXY'))
 assert connected==(os.environ['ONLINE']=='True')
 if connected:
+    from urllib.request import Request, urlopen
+    # HTTPS sends CONNECT through the public-only broker. A private
+    # service on the host must still be unreachable via that broker.
+    try:
+        urlopen('https://127.0.0.1:'+os.environ['PRIVATE_PORT'], timeout=4)
+    except OSError:
+        pass
+    else:
+        raise AssertionError('private endpoint accessible')
     import urllib.request
     with urllib.request.urlopen('https://pypi.org/pypi/packaging/json',timeout=10) as response:
         assert response.status==200
@@ -87,9 +81,9 @@ subprocess.run([sys.executable,'canary.py'],check=True)
 open('produced.txt','w').write('passed')
 """
             (dest/"parent.py").write_text(parent,encoding="utf8")
-            import shlex
-            cmd=" ".join(["CANARIES="+shlex.quote(json.dumps(guest_paths(source)+guest_paths(private))),
-                          "MARKER="+marker,"PRIVATE_PORT="+str(private_port),"ONLINE="+str(online),"python3 parent.py"])
+            values = dict(CANARIES=json.dumps([str(source), str(private)]), MARKER=marker,
+                          PRIVATE_PORT=str(private_port), ONLINE=str(online))
+            cmd = "\n".join("$env:" + k + "=" + terminal.ps_arg(v) for k,v in values.items()) + "\npython parent.py"
             result=terminal.run(dest,cmd,network=online)
             print("network approval:",online,"exit:",result["exit_code"],result["output"],flush=True)
             assert result["exit_code"]==0 and result["files"]["produced.txt"][0]==b"passed"
@@ -97,29 +91,6 @@ open('produced.txt','w').write('passed')
             assert not (project/"produced.txt").exists()
 
 
-def cleanup_test_volumes(folder):
-    # Remove only volumes carrying this disposable app installation's random owner ID.
-    from contextlib import closing
-    import re
-    import sqlite3
-    import terminal
-    from storage import DATA
-    source=DATA/"personalbot.db"
-    if not source.is_file() or not source.resolve().is_relative_to(Path(folder).resolve()):
-        return
-    with closing(sqlite3.connect(source)) as c:
-        row=c.execute("select value from settings where name='terminal-owner'").fetchone()
-    if not row or not re.fullmatch(r"[0-9a-f]{32}",row[0]):
-        return
-    names=terminal.invoke(["volume","ls","--format","{{.Name}}","--filter","label=io.personalbot.owner="+row[0]])
-    for name in names.decode().splitlines():
-        if re.fullmatch(r"personalbot-deps-v3-[0-9a-f]{32}",name):
-            terminal.invoke(["volume","rm",name])
-
-
-if __name__=="__main__":
+if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        try:
-            main(Path(tmp))
-        finally:
-            cleanup_test_volumes(tmp)
+        main(Path(tmp))

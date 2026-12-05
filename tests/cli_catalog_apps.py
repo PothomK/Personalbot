@@ -1,5 +1,5 @@
 """Catalog, one-time preview, workspace binding and failure recovery.
-Pass docker to also exercise the installed Linux image. docker-online adds a PyPI install.
+Pass vm to also exercise the Windows Sandbox backend. vm-online adds a PyPI install.
 """
 import json
 import os
@@ -28,11 +28,11 @@ def verify(folder, mode):
         roots.append(root_path(str(path)))
         with storage.db() as c:
             tids.append(storage.new_topic(c, roots[-1]))
-            if mode == "local":
-                c.execute("insert into settings values(?,?)", (terminal.setting_key(roots[-1]),
-                    json.dumps(dict(image="fixture", id="sha256:"+"a"*64))))
-        if mode != "local":
-            terminal.qualify(roots[-1], terminal.DEFAULT_IMAGE)
+    if mode == "local":
+        terminal.state.update(state="passed", id="fixture")
+    else:
+        terminal.qualify()
+        terminal.require_ready()
 
     def api(endpoint, tid=tids[0], **kw):
         return extensions.dispatch("ext_"+endpoint, dict(topic=tid, epoch=0, **kw))
@@ -112,16 +112,14 @@ def verify(folder, mode):
             assert not api("state")["items"][0]["enabled"] and not extensions.tools(scope, "")
             assert api("state", tids[1])["items"][0]["checked"]
             api("test", id=custom)
-            with storage.db() as c:
-                c.execute("update settings set value=? where name=?", (json.dumps(dict(
-                    image="other", id="sha256:"+"b"*64)), terminal.setting_key(roots[0])))
+            terminal.state["id"] = "other"
             assert not api("state")["items"][0]["checked"] and not extensions.tools(scope, "")
             fails(lambda: api("enable", id=custom, enabled=True))
             api("test", id=custom)
             assert api("state")["items"][0]["enabled"]
     else:
         lifecycle("python")
-        if mode == "docker-online":
+        if mode == "vm-online":
             apps = api("cli_catalog", refresh=True)["apps"]
             assert any(v["name"] == "obsidian-agent-cli" and v["supported"] for v in apps)
             lifecycle("obsidian-agent-cli")
@@ -130,13 +128,8 @@ def verify(folder, mode):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "local"
-    if mode not in ("local", "docker", "docker-online"):
-        raise SystemExit("expected local, docker or docker-online")
+    if mode not in ("local", "vm", "vm-online"):
+        raise SystemExit("expected local, vm or vm-online")
     with tempfile.TemporaryDirectory(prefix="personalbot-cli-test-") as temp:
         os.environ["LOCALAPPDATA"] = str(Path(temp) / "profile")
-        try:
-            verify(Path(temp), mode)
-        finally:
-            if mode != "local":
-                from terminal_docker import cleanup_test_volumes
-                cleanup_test_volumes(temp)
+        verify(Path(temp), mode)

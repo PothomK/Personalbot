@@ -85,7 +85,10 @@ async function api(name, args = {}) {
     throw lockBrowser('本机会话已失效，请重新双击 Personalbot.exe。');
   }
   const data = await resp.json();
-  if (!resp.ok) throw Error(data.error || '请求失败');
+  if (!resp.ok) {
+    if (name.startsWith('ext_') && state) void refresh(active).catch(notice);
+    throw Error(data.error || '请求失败');
+  }
   return data.result;
 }
 async function select(id) {
@@ -297,14 +300,14 @@ function updateTurn(view, turn, topic, last) {
       }
     });
   });
-  if (turn.status==='running' && !turn.question.startsWith('!')) {
+  if (turn.status==='running' && (turn.origin==='channel' || !turn.question.startsWith('!'))) {
     part('waiting', true, box => box.append(element('p','等待模型回复…','tool')));
   }
   if (turn.answer) {
     part('answer', JSON.stringify([turn.answer, turn.evidence, turn.source_root]), box => box.append(answer(turn)));
   }
   if (turn.detail) part('detail', turn.detail, box => box.append(element('p',turn.detail)));
-  if (last && !topic.archived && turn.status==='error' && topic.root===turn.source_root
+  if (last && turn.origin!=='channel' && !topic.archived && turn.status==='error' && topic.root===turn.source_root
       && !turn.events.some(ev=>ev.effect)) {
     part('retry', true, box => box.append(button('重试',()=>send(true))));
   }
@@ -343,9 +346,14 @@ function renderHistory(topic, chat) {
 function render() {
   const t = state.topics.find(v=>v.id===active);
   $('title').textContent=t.title;
+  $('workspaceCrumb').hidden=!t.root;
+  $('workspaceCrumb').textContent=t.root ? workspaceName(t.root) : '';
   $('root').textContent=t.root || '独立对话';
-  $('access').hidden=!t.root || !!t.archived;
-  $('terminalStatus').hidden=!t.root;
+  const access = $('access');
+  access.hidden=!!t.archived;
+  access.setAttribute('aria-label',t.root ? '当前对话工作区权限' : '独立对话文件权限');
+  access.options[0].setAttribute('aria-description',t.root ? '仅查看工作区文件，编辑前需手动切换权限' : '保存到此话题前逐次确认');
+  access.options[1].setAttribute('aria-description',t.root ? '可直接编辑工作区文件，删除等操作需你批准' : '自动保存到此话题，文件可下载');
   window.renderTerminalStatus?.(t);
   $('access').value=t.access;
   $('restore').hidden=!t.archived;
@@ -377,8 +385,10 @@ async function refresh(id, selection) {
   } else if (state.topics.find(t=>t.id===active)?.root !== s.topics.find(t=>t.id===active)?.root) {
     $('directNet').checked = false;
   }
-  state=s; active=s.active; render();
+  const changed = JSON.stringify(state)!==JSON.stringify(s);
+  state=s; active=s.active; if(changed || selection || !s.channels_active || s.turns.at(-1)?.status==="running") render();
   if (s.turns.at(-1)?.status==='running') timer=setTimeout(()=>refresh(active).catch(notice),300);
+  else if(s.channels_active) timer=setTimeout(()=>refresh(active).catch(notice),2500);
 }
 async function send(retry=false, generatedText) {
   const topic=active;
@@ -471,32 +481,35 @@ $('question').onkeydown=e=>{if(e.key==='Enter' && !e.shiftKey && !e.isComposing)
   }
   async function update() {
     const prefix = input.value.slice(0,input.selectionStart);
-    const match = prefix.match(/(?:^|\s)@([\p{L}\p{N}_.-]*)$/u);
+    const match = prefix.match(/(?:^|\s)([@$])([\p{L}\p{N}_.-]*)$/u);
     if (!match || !state || !active || !input.matches(':focus') || input.readOnly) return close();
     const topic = state.topics.find(t => t.id === active);
-    if (!topic?.root || topic.archived) return close();
+    if (!topic || topic.archived) return close();
     const request = ++version;
-    const key = JSON.stringify([topic.id,topic.epoch]);
+    const marker = match[1];
+    const key = JSON.stringify([topic.id,topic.epoch,marker]);
     if (context !== key || !source) {
       context = key;
-      source = api('ext_state',{topic:topic.id}).catch(error => {
+      const choices = marker === '$'
+        ? api('skills_list',{topic:topic.id}).then(items => items.filter(item => item.enabled))
+        : api('ext_state',{topic:topic.id}).then(state => state.items.filter(item => item.type !== 'cli' && item.enabled &&
+          item.checked && Object.values(item.policies).some(mode => mode !== 'off')));
+      source = choices.catch(error => {
         if (key === context) source = null;
         throw error;
       });
     }
     const result = await source;
-    if (request !== version || topic.id !== active || topic.epoch !== result.epoch) return;
-    const items = result.items.filter(item => item.enabled && item.checked &&
-      (item.type === 'cli' || Object.values(item.policies).some(mode => mode !== 'off')) &&
-      item.name.toLowerCase().includes(match[1].toLowerCase()));
+    if (request !== version || topic.id !== active || topic.epoch !== state.topics.find(t => t.id === active)?.epoch) return;
+    const items = result.filter(item => item.name.toLowerCase().includes(match[2].toLowerCase()));
     if (!items.length) return close();
     menu.replaceChildren(...items.map((item,i) => {
-      const option = element('button','@'+item.name+' · '+(item.type === 'cli' ? 'CLI' : 'MCP'));
+      const option = element('button',marker+item.name+' · '+(marker === '$' ? 'Skill' : 'MCP'));
       option.type='button'; option.tabIndex=-1; option.id='appOption'+i;
       option.setAttribute('role','option');
       option.onpointerdown = e => e.preventDefault();
       option.onclick = () => {
-        input.setRangeText('@'+item.name+' ', prefix.length-match[1].length-1, prefix.length, 'end');
+        input.setRangeText(marker+item.name+' ', prefix.length-match[2].length-1, prefix.length, 'end');
         close(); input.focus(); input.dispatchEvent(new Event('input'));
       };
       return option;
@@ -581,7 +594,7 @@ function renderPrefs() {
     row.append(field,button('保存',()=>edit(false)),button('删除',()=>edit(true)));box.append(row);
   }
 }
-function openSettings() {
+function loadModelSettings() {
   const cfg=state.settings;
   $('provider').replaceChildren(...Object.keys(state.presets).map(name=>new Option(name,name)));
   $('provider').value=cfg.provider || 'OpenAI';
@@ -590,20 +603,31 @@ function openSettings() {
   $('provider').onchange();
   if (cfg.base) {$('base').value=cfg.base;$('model').value=cfg.model}
   if (cfg.model) $('vision').checked=AttachmentUI.vision(cfg);
-  $('testResult').textContent='';renderPrefs();$('config').showModal();
+  $('testResult').textContent='';
 }
-$('settings').onclick=openSettings;
-async function save(){
-  await api('settings',{provider:$('provider').value,base:$('base').value,model:$('model').value,vision:$('vision').checked,key:$('key').value});
-  $('key').value='';await refresh(active);
+async function saveModel(testConnection) {
+  const form = $('configForm');
+  if (!form.reportValidity() || form.ariaBusy === 'true') return;
+  const controls = [...form.elements].filter(control => control.tagName !== 'OUTPUT');
+  form.ariaBusy = 'true';
+  controls.forEach(control => control.disabled = true);
+  let saved = false;
+  try {
+    await api('settings', {provider:$('provider').value, base:$('base').value, model:$('model').value,
+      vision:$('vision').checked, key:$('key').value});
+    saved = true;
+    $('key').value = '';
+    await refresh(active);
+    $('testResult').textContent = testConnection ? '已保存，正在测试工具调用…' : '已保存，尚未测试。';
+    if (testConnection) $('testResult').textContent = await api('test');
+  } catch (error) {
+    $('testResult').textContent = (saved ? '配置已保存。' : '') + error.message;
+  } finally {
+    form.ariaBusy = 'false';
+    controls.forEach(control => control.disabled = false);
+  }
 }
-form('configForm',async()=>{await save();$('config').close();notice('配置已保存')});
-$('test').onclick=async()=>{
-  if (!$('configForm').reportValidity()) return;
-  $('test').disabled=true;
-  try {await save();$('testResult').textContent='正在等待模型调用本机工具…';$('testResult').textContent=await api('test')}
-  catch(e){$('testResult').textContent=e.message}
-  finally{$('test').disabled=false}
-};
+form('configForm', () => saveModel(false));
+$('test').onclick = () => saveModel(true);
+$('configForm').addEventListener('input', () => { $('testResult').textContent = ''; });
 $('quit').onclick=async()=>{try{await api('quit');document.body.replaceChildren(element('main','服务已退出。双击 Personalbot.exe 可继续使用。'))}catch(e){notice(e)}};
-refresh().then(()=>{if (!state.settings.model) openSettings()}).catch(notice);

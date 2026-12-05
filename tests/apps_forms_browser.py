@@ -22,7 +22,7 @@ def exercise(tmp, captures):
     with open_ui(tmp, server, None) as (_, entry), browser(entry, tmp/"chrome") as tab:
         js = tab.js
         tab.call("Page.enable")
-        js("""window.panel=()=>[...document.querySelectorAll('[role=dialog]')].at(-1);
+        js("""window.panel=()=>[...document.querySelectorAll('[role=dialog]')].at(-1) || $('extensionsDialog');
           window.byText=(label,selector='button')=>[...(panel()?.querySelectorAll(selector)||[])]
             .find(el=>el.textContent.trim()===label && el.getClientRects().length);
           window.violations=[];
@@ -55,32 +55,66 @@ def exercise(tmp, captures):
             assert js("panel().getBoundingClientRect().left >= -1")
             assert js("panel().scrollWidth <= panel().clientWidth+2")
 
+        until("document.getElementById('extensionsOpen').onclick")
         click("document.getElementById('extensionsOpen')")
-        until("document.querySelectorAll('article[data-app-name]').length >= 130")
+        until("document.querySelector('article[data-app-name=microsoft-learn]')")
         screenshot("desktop")
         no_horizontal_overflow()
-        search = "panel().querySelector('input[placeholder=搜索工具]')"
+        click("panel().querySelector('.cli-settings > summary')")
+        until("panel().querySelector('.cli-settings option[value=python]')")
+        click("byText('登记自定义程序','summary')")
+        fill("panel().querySelector('.cli-settings input[name=name]')", "qa-tool")
+        fill("panel().querySelector('.cli-settings input[name=command]')", "python")
+        click("byText('登记 CLI')")
+        until("panel().querySelector('.cli-settings select').selectedOptions[0]?.textContent === 'qa-tool'")
+        click("panel().querySelector('.cli-settings > summary')")
+        search = "panel().querySelector('input[placeholder=搜索插件]')"
         fill(search, "microsoft-learn")
         until("panel().querySelectorAll('article').length === 1")
         assert "Microsoft Learn" in js("panel().innerText")
-        click("panel().querySelector('input[value=cli]')")
-        until("panel().querySelectorAll('article').length === 0")
-        click("byText('清除搜索') || byText('清空搜索')")
-        until("panel().querySelectorAll('article').length > 0")
-        click("panel().querySelector('button[role=switch]')")
-        until("panel().querySelectorAll('article').length === 0")
-        click("panel().querySelector('button[role=switch]')")
+        assert js("[...panel().querySelectorAll('.catalog-choices input')].map(el=>el.value)") == ["mcp", "skill"]
+        click("panel().querySelector('input[value=skill]')")
+        click("byText('创建本地技能','summary')")
+        fill("panel().querySelector('input[name=name]:not(.cli-settings input)')", "ui-guide")
+        fill("panel().querySelector('textarea[name=body]')", "Use the project guide.")
+        click("byText('预览技能')")
+        click("byText('确认安装')")
+        click("byText('全局启用')")
+        until("byText('全局停用')")
+        assert server.dispatch("skills_list", {"topic":server.dispatch("state", {})["active"]})[0]["enabled"]
         click("panel().querySelector('input[value=mcp]')")
+        rows = server.dispatch("ext_mcp_catalog", {})["presets"]
+        categories = {row["category"] for row in rows}
+        category = "panel().querySelector('select[aria-label=\"MCP 服务分类\"]')"
+        until(category)
+        assert set(js(f"Array.from(({category}).options).slice(1).map(option=>option.value)")) == categories
+        developers = {row["name"] for row in rows if row["category"] == "开发者工具"}
+        assert {"github-remote", "exa", "brave-search-http"} <= developers
+        js(f"({category}).value='开发者工具';({category}).dispatchEvent(new Event('change', {{bubbles:true}}))")
+        names = "[...panel().querySelectorAll('article[data-app-name]')].map(row=>row.dataset.appName)"
+        until(f"({names}).length === {len(developers)}")
+        assert set(js(names)) == developers
+        fill(search, "brave-search-http")
+        until(f"({names}).length === 1")
+        assert js(names) == ["brave-search-http"]
+        click("panel().querySelector('button[role=switch]')")
+        until(f"({names}).length === 0")
+        click("panel().querySelector('button[role=switch]')")
+        click("panel().querySelector('input[value=skill]')")
+        assert not js(f"Boolean({category})")
+        click("panel().querySelector('input[value=mcp]')")
+        until(f"({names}).length === {len(rows)}")
+        assert js(f"({category}).value") == ""
         click("byText('代理设置')")
         fill("panel().querySelector('input[type=password]')", "http://127.0.0.1:8899")
         click("byText('保存代理')")
-        until("document.querySelectorAll('[role=dialog]').length === 1 && panel().innerText.includes('代理地址已保存')")
+        until("document.querySelectorAll('[role=dialog]').length === 0 && panel().innerText.includes('代理地址已保存')")
         click("byText('自定义')")
         click("panel().querySelector('[data-proxy-control] button[role=switch]')")
         fill("panel().querySelector('input[placeholder=docs]')", "qa-custom")
         fill("panel().querySelector('input[placeholder*=\"example.com/mcp\"]')", "https://example.com/mcp")
         click("byText('保存 MCP 服务')")
-        until("document.querySelectorAll('[role=dialog]').length === 2")
+        until("document.querySelectorAll('[role=dialog]').length === 1")
         until("byText('编辑连接配置','summary')")
         click("byText('编辑连接配置','summary')")
         fill("panel().querySelector('input[type=url]')", "https://example.org/custom")
@@ -93,7 +127,7 @@ def exercise(tmp, captures):
         config = {"mcpServers":{"qa-import":{"url":"https://example.com/import", "headers":{"X-Api-Key":"sample-fixture-value"}}}}
         fill("panel().querySelector('textarea')", json.dumps(config))
         click("byText('保存')")
-        until("document.querySelectorAll('[role=dialog]').length === 1")
+        until("document.querySelectorAll('[role=dialog]').length === 0")
         # There is a mode toggle and a separate submit button.
         js("""[...panel().querySelectorAll('button')].filter(b=>b.textContent.trim()==='导入').at(-1).click()""")
         while True:
@@ -124,11 +158,11 @@ def exercise(tmp, captures):
         no_horizontal_overflow()
         screenshot("mobile-editor")
         click("panel().querySelector('button[aria-label=关闭]')")
-        until("document.querySelectorAll('[role=dialog]').length === 1")
+        until("document.querySelectorAll('[role=dialog]').length === 0")
         js("document.querySelector('.pb-apps-scroll').scrollTop=0")
         no_horizontal_overflow()
         screenshot("mobile-catalog")
-        print("Validated desktop/mobile catalog, search/type/ready filters, manual MCP, confirmed JSON import, masked edit and persisted values.")
+        print("Validated desktop/mobile catalog, category/search/type/ready filters, manual MCP, confirmed JSON import, masked edit and persisted values.")
         print("CSP violations", js("violations"), "JS errors",js("appErrors"))
         assert not js("appErrors") and not js("violations")
         for item in (custom, imported):

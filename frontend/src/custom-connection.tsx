@@ -23,7 +23,7 @@ export function CustomConnectionEditor({item}: {item:Item}) {
     setFields(previous => previous.map(field => field.id === id ? {...field,[key]:value} : field));
   const keys = visible.map(field => prefix === "header" ? field.name.trim().toLowerCase() : field.name.trim());
   const duplicate = keys.length !== new Set(keys).size;
-  return <details className="pb-custom-cli">
+  return <details className="pb-connection-editor">
     <summary>编辑连接配置</summary>
     <form onSubmit={event => {
       event.preventDefault();
@@ -63,7 +63,7 @@ export function CustomConnectionEditor({item}: {item:Item}) {
       </fieldset>}
       {duplicate && <p role="alert">字段名称重复。</p>}
       {!sameDestination && <p>连接目标或认证方式已更改，原有凭据会被清除。</p>}
-      <p>修改后需重新检测连接，并在需要的工作区授权。</p>
+      <p>修改后需重新检测连接，并重新授权工具。</p>
       <Button type="submit" disabled={workspace.busy || duplicate}>保存配置</Button>
     </form>
   </details>;

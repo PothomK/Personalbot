@@ -1,22 +1,17 @@
 import "./apps-settings.css";
-import { useWorkspaceTools } from "@/workspace-tools";
 import { LoadingRing } from "@/components/ui/loading-ring";
 
 import {
   AppActionsIcon,
   Check,
   ChevronDown,
-  ChevronRight,
   Clipboard,
   ExternalLink,
   ImportIcon,
   McpIcon,
   PauseCircle,
-  PlayCircle,
-  Plus,
   Trash2,
   TriangleAlert,
-  UpdateIcon,
 } from "@/icons";
 import {
   forwardRef,
@@ -24,7 +19,6 @@ import {
   useId,
   useMemo,
   useState,
-  type ComponentProps,
   type ComponentPropsWithoutRef,
   type Dispatch,
   type ReactNode,
@@ -56,14 +50,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
 import { SettingsTextEditor } from "@/components/settings/shared/SettingsTextEditor";
 import { useLogoFallback } from "@/hooks/useLogoFallback";
-import { copyTextToClipboard } from "@/lib/clipboard";
-import { isGenericRepositoryLogoUrl, logoFallbackUrls } from "@/lib/provider-brand";
+import { logoFallbackUrls } from "@/lib/provider-brand";
 import type {
-  CliAppInfo,
-  CliAppsPayload,
   McpOAuthFlowPayload,
   McpPresetInfo,
   McpPresetsPayload,
@@ -71,17 +61,12 @@ import type {
 import { cn } from "@/lib/utils";
 
 export type AppsCatalogFilter = {
-  kind: "all" | "cli" | "plugins" | "mcp";
+  kind: "skill" | "mcp";
   status: "all" | "ready";
+  category?: string;
 };
-type AppsCatalogItem =
-  | { id: string; kind: "cli"; app: CliAppInfo }
-  | { id: string; kind: "mcp"; preset: McpPresetInfo };
 type CustomMcpTransport = "stdio" | "streamableHttp" | "sse";
 type CustomMcpAuth = "none" | "oauth" | "headers";
-export const CLI_APPS_REFRESH_RETRY_MS = 2_000;
-export const CLI_APPS_REFRESH_MAX_RETRIES = 30;
-
 export interface CustomMcpForm {
   name: string;
   transport: CustomMcpTransport;
@@ -108,45 +93,23 @@ export const DEFAULT_CUSTOM_MCP_FORM: CustomMcpForm = {
   useProxy: false,
 };
 
-export function AppsCatalogPage(props: Omit<ComponentProps<typeof AppsCatalogSettings>, "filter" | "onFilterChange">) {
-  const [selection, setSelection] = useState<AppsCatalogFilter | null>(() => props.setupName ? { kind: "mcp", status: "all" } : null);
-  const hasReady = Boolean(
-    props.cliApps?.apps.some((app) => app.installed) || props.mcpPresets?.presets.some(mcpPresetReady),
-  );
-  const waiting = (props.cliAppsLoading && !props.cliApps) || (props.mcpPresetsLoading && !props.mcpPresets);
-  const filter: AppsCatalogFilter = selection ?? { kind: "all", status: hasReady || waiting ? "ready" : "all" };
-
-  useEffect(() => {
-    if (selection === null && (hasReady || (props.cliApps && props.mcpPresets))) {
-      setSelection({ kind: "all", status: hasReady ? "ready" : "all" });
-    }
-  }, [selection, hasReady, props.cliApps, props.mcpPresets]);
-
-  return <AppsCatalogSettings {...props} filter={filter} onFilterChange={setSelection} showSearch={false} />;
-}
-
 export function AppsCatalogSettings({
+  skillPanel,
   setupName,
   setupTab = "connection",
   onSetupOpened,
   onConfigureProxy,
-  cliApps,
   mcpPresets,
-  cliAppsLoading,
   mcpPresetsLoading,
   query,
   showSearch = true,
   filter,
-  cliActionKey,
   mcpActionKey,
   mcpOAuthFlow,
   mcpOAuthPopupBlocked,
   mcpOAuthCallbackUrl,
   mcpOAuthCompleting,
   mcpOAuthCallbackError,
-  cliMessage,
-  cliError,
-  cliFocusName,
   mcpMessage,
   mcpError,
   mcpFieldValues,
@@ -156,7 +119,6 @@ export function AppsCatalogSettings({
   requiresRestartPending,
   onQueryChange,
   onFilterChange,
-  onCliAction,
   onMcpAction,
   onMcpOAuthConnect,
   onMcpOAuthCancel,
@@ -164,7 +126,6 @@ export function AppsCatalogSettings({
   onMcpOAuthCallbackUrlChange,
   onMcpOAuthComplete,
   onDismissStatus,
-  onBackToChat,
   onMcpFieldChange,
   onCustomMcpFormChange,
   onMcpConfigImportChange,
@@ -174,27 +135,22 @@ export function AppsCatalogSettings({
   onRestart,
   isRestarting,
 }: {
+  skillPanel: ReactNode;
   setupName?: string | null;
   setupTab?: McpManagementTab;
   onSetupOpened?: () => void;
   onConfigureProxy?: () => void;
-  cliApps: CliAppsPayload | null;
   mcpPresets: McpPresetsPayload | null;
-  cliAppsLoading: boolean;
   mcpPresetsLoading: boolean;
   query: string;
   showSearch?: boolean;
   filter: AppsCatalogFilter;
-  cliActionKey: string | null;
   mcpActionKey: string | null;
   mcpOAuthFlow: McpOAuthFlowPayload | null;
   mcpOAuthPopupBlocked: boolean;
   mcpOAuthCallbackUrl: string;
   mcpOAuthCompleting: boolean;
   mcpOAuthCallbackError: string | null;
-  cliMessage: string | null;
-  cliError: string | null;
-  cliFocusName: string | null;
   mcpMessage: string | null;
   mcpError: string | null;
   mcpFieldValues: Record<string, Record<string, string>>;
@@ -204,7 +160,6 @@ export function AppsCatalogSettings({
   requiresRestartPending: boolean;
   onQueryChange: (value: string) => void;
   onFilterChange: (value: AppsCatalogFilter) => void;
-  onCliAction: (action: "install" | "update" | "uninstall" | "test", name: string) => void;
   onMcpAction: (action: "enable" | "disable" | "remove" | "test" | "reconnect" | "proxy", name: string, values?: Record<string, string>) => void;
   onMcpOAuthConnect: (name: string, reset?: boolean, values?: Record<string, string>) => void;
   onMcpOAuthCancel: () => void;
@@ -212,7 +167,6 @@ export function AppsCatalogSettings({
   onMcpOAuthCallbackUrlChange: (value: string) => void;
   onMcpOAuthComplete: () => void;
   onDismissStatus: () => void;
-  onBackToChat: () => void;
   onMcpFieldChange: (presetName: string, fieldName: string, value: string) => void;
   onCustomMcpFormChange: Dispatch<SetStateAction<CustomMcpForm>>;
   onMcpConfigImportChange: (value: string) => void;
@@ -225,52 +179,23 @@ export function AppsCatalogSettings({
   const { t } = useTranslation();
   const tx = (key: string, fallback: string) => t(key, { defaultValue: fallback });
   const kindOptions = [
-    { value: "all", label: t("settings.apps.allTypes") },
-    { value: "cli", label: tx("settings.apps.filterCli", "CLI Apps") },
-    { value: "mcp", label: tx("settings.apps.filterMcp", "MCP") },
+    { value: "mcp", label: "MCP" },
+    { value: "skill", label: "Skill" },
   ] as const;
   const normalizedQuery = query.trim().toLowerCase();
-  const installedCliNames = new Set((cliApps?.apps ?? []).filter((app) => app.installed).map((app) => app.name));
-  const managedPlugins = new Map(
-    (mcpPresets?.presets ?? [])
-      .filter((preset) => preset.source === "agent-plugin" && preset.managed_by_cli)
-      .map((preset) => [preset.managed_by_cli!, preset]),
-  );
-  const catalogItems: AppsCatalogItem[] = [
-    ...(cliApps?.apps ?? []).map((app) => ({ id: `cli:${app.name}`, kind: "cli" as const, app })),
-    ...(mcpPresets?.presets ?? [])
-      .filter((preset) => !preset.managed_by_cli || !installedCliNames.has(preset.managed_by_cli))
-      .map((preset) => ({ id: `mcp:${preset.name}`, kind: "mcp" as const, preset })),
-  ];
-  const matches = catalogItems.filter((item) => {
-    const matchesKind = filter.kind === "all" || (filter.kind === "cli"
-      ? item.kind === "cli"
-      : filter.kind === "plugins"
-        ? item.kind === "mcp" && item.preset.source === "agent-plugin"
-        : item.kind === "mcp" && item.preset.source !== "agent-plugin");
-    return matchesKind && (!normalizedQuery || appsSearchText(item).includes(normalizedQuery));
-  });
-  const items = (filter.status === "ready" ? matches.filter(appsReady) : matches).sort((left, right) => {
-    const rank = Number(!appsReady(left)) - Number(!appsReady(right));
-    return rank || appsTitle(left).localeCompare(appsTitle(right));
-  });
+  const presets = mcpPresets?.presets ?? [];
+  const categories = [...new Set(presets.map(preset => preset.category))];
+  const category = filter.category || "";
+  const matches = presets.filter(preset => (!category || preset.category === category)
+    && (!normalizedQuery || searchText(preset).includes(normalizedQuery)));
+  const items = matches.filter(preset => filter.status !== "ready" || mcpPresetReady(preset))
+    .sort((a, b) => Number(mcpPresetReady(b)) - Number(mcpPresetReady(a)) || a.display_name.localeCompare(b.display_name));
+  const groups = category ? [{label:"", rows:items}] : categories.map(label => ({label, rows:items.filter(preset => preset.category === label)}));
+  const loading = mcpPresetsLoading && !mcpPresets;
   const hiddenByReadyFilter = matches.length > items.length;
-  const focusedApp = cliFocusName
-    ? (cliApps?.apps ?? []).find((app) => app.name === cliFocusName && app.installed)
-    : null;
-  const loading = (mcpPresetsLoading && !mcpPresets)
-    || (filter.kind !== "mcp" && cliAppsLoading && !cliApps);
-  const emptyTitle = hiddenByReadyFilter
-    ? tx("settings.apps.emptyReady", "No tools are ready yet")
-    : normalizedQuery
-      ? tx("settings.apps.empty", "No tools match your search")
-      : filter.kind === "plugins"
-        ? tx("settings.apps.emptyPlugins", "No Agent Plugins installed")
-        : filter.kind === "mcp"
-          ? tx("settings.apps.emptyIntegrations", "No MCP tools available")
-          : tx("settings.apps.emptyApps", "No tools available");
-  const statusMessage = cliError || mcpError || cliMessage || mcpMessage;
-  const statusIsError = Boolean(cliError || mcpError);
+  const emptyTitle = hiddenByReadyFilter ? "没有已就绪的服务" : "没有匹配的 MCP 服务";
+  const statusMessage = mcpError || mcpMessage;
+  const statusIsError = Boolean(mcpError);
   const oauthStatusAnnouncement = mcpOAuthFlow
     ? mcpOAuthStatusText(
       mcpOAuthFlow.status,
@@ -288,7 +213,7 @@ export function AppsCatalogSettings({
       } : undefined}>
         <CatalogControls>
           <CatalogFilter label={t("settings.apps.typeFilter")} value={filter.kind} options={kindOptions}
-            onChange={(kind) => onFilterChange({ ...filter, kind })} />
+            onChange={(kind) => onFilterChange({ kind, status: filter.status })} />
           <CatalogToggle label={t("settings.apps.readyOnly")} checked={filter.status === "ready"}
             onChange={(ready) => onFilterChange({ ...filter, status: ready ? "ready" : "all" })} />
         </CatalogControls>
@@ -303,10 +228,6 @@ export function AppsCatalogSettings({
         />
       ) : null}
 
-      {focusedApp ? (
-        <CliAppReadyPanel app={focusedApp} showBrandLogos={showBrandLogos} onBackToChat={onBackToChat} />
-      ) : null}
-
       {requiresRestartPending ? (
         <RestartRequiredNotice
           message={tx("settings.apps.restartRequired", "Restart nanobot to apply updated apps and MCP tools.")}
@@ -315,44 +236,39 @@ export function AppsCatalogSettings({
         />
       ) : null}
 
-      <section className="rounded-panel bg-settings-surface px-3 py-3 sm:px-4">
+      {filter.kind === "skill" ? skillPanel : <><section className="rounded-panel bg-settings-surface px-3 py-3 sm:px-4">
         <div className="settings-section-heading border-b border-border/45 pb-2">
           <SettingsSectionTitle>
-            {filter.kind === "mcp"
-              ? tx("settings.apps.mcpTools", "MCP tools")
-              : filter.kind === "plugins"
-                ? tx("settings.apps.filterPlugins", "Plugins")
-                : tx("settings.apps.featured", "Tools")}
+            MCP 服务
           </SettingsSectionTitle>
-          <span className="text-[12px] tabular-nums text-muted-foreground">
-            {loading ? "—" : items.length}
-          </span>
+          <div className="flex items-center gap-3">
+            {filter.kind === "mcp" && categories.length > 0 && (
+              <select aria-label="MCP 服务分类" value={category}
+                className="h-8 rounded-control border border-border bg-background px-2 text-[12.5px]"
+                onChange={event => onFilterChange({ ...filter, category: event.target.value })}>
+                <option value="">全部分类</option>
+                {categories.map(label => <option key={label} value={label}>{label}</option>)}
+              </select>
+            )}
+            <span className="text-[12px] tabular-nums text-muted-foreground">
+              {loading ? "—" : items.length}
+            </span>
+          </div>
         </div>
-        {items.length ? (
-          <div className="grid grid-cols-1 gap-x-10 gap-y-1 py-3 xl:grid-cols-2">
-            {items.map((item) =>
-              item.kind === "cli" ? (
-                <CliAppsCatalogRow
-                  key={item.id}
-                  app={item.app}
-                  plugin={item.app.installed ? managedPlugins.get(item.app.name) : undefined}
-                  actionKey={cliActionKey}
-                  pluginActionKey={mcpActionKey}
-                  showBrandLogos={showBrandLogos}
-                  onAction={onCliAction}
-                  onPluginAction={onMcpAction}
-                />
-              ) : (
+        {groups.map(group => group.rows.length > 0 && (
+          <div key={group.label} className="grid grid-cols-1 gap-x-10 gap-y-1 py-3 xl:grid-cols-2">
+            {group.label && <h3 className="col-span-full px-3 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>}
+            {group.rows.map(preset => (
                 <McpAppsCatalogRow
-                  key={item.id}
-                  preset={item.preset}
-                  openConnection={setupName === item.preset.name}
+                  key={preset.name}
+                  preset={preset}
+                  openConnection={setupName === preset.name}
                   setupTab={setupTab}
                   onConnectionOpened={onSetupOpened}
                   onConfigureProxy={onConfigureProxy}
-                  values={mcpFieldValues[item.preset.name] ?? {}}
+                  values={mcpFieldValues[preset.name] ?? {}}
                   actionKey={mcpActionKey}
-                  oauthFlow={mcpOAuthFlow?.name === item.preset.name ? mcpOAuthFlow : null}
+                  oauthFlow={mcpOAuthFlow?.name === preset.name ? mcpOAuthFlow : null}
                   oauthPopupBlocked={mcpOAuthPopupBlocked}
                   oauthCallbackUrl={mcpOAuthCallbackUrl}
                   oauthCompleting={mcpOAuthCompleting}
@@ -368,13 +284,12 @@ export function AppsCatalogSettings({
                   onOAuthComplete={onMcpOAuthComplete}
                   onToolsChange={onMcpToolsChange}
                 />
-              ),
-            )}
+              ))}
           </div>
-        ) : null}
+        ))}
         {loading ? (
           <CatalogSkeleton label={tx("settings.apps.loading", "Loading apps…")} layout="apps"
-            appActionLabel={filter.kind === "cli" ? undefined : tx("settings.mcp.manage", "Manage")} />
+            appActionLabel={tx("settings.mcp.manage", "Manage")} />
         ) : !items.length && !statusIsError ? (
           <div className="px-3 py-12 text-center text-sm text-muted-foreground">
             <p>{emptyTitle}</p>
@@ -387,18 +302,11 @@ export function AppsCatalogSettings({
               >
                 {tx("settings.apps.clearSearch", "Clear search")}
               </Button>
-            ) : filter.kind === "mcp" || filter.kind === "plugins" ? (
-              <p className="mx-auto mt-2 max-w-[28rem] text-[12px] leading-5">
-                {filter.kind === "mcp"
-                  ? tx("settings.apps.emptyIntegrationsHint", "Add a custom MCP server below")
-                  : tx("settings.apps.emptyPluginsHint", "Add a plugin to the workspace plugins directory to enable it here")}
-              </p>
             ) : null}
           </div>
         ) : null}
       </section>
 
-      {filter.kind === "mcp" ? (
         <McpCustomServerPanel
           onConfigureProxy={onConfigureProxy}
           form={customMcpForm}
@@ -408,139 +316,8 @@ export function AppsCatalogSettings({
           onConfigImportChange={onMcpConfigImportChange}
           onSave={onSaveCustomMcp}
           onImportConfig={onImportMcpConfig}
-        />
-      ) : null}
+        /></>}
     </div>
-  );
-}
-
-function CliAppsCatalogRow({
-  app,
-  plugin,
-  actionKey,
-  pluginActionKey,
-  showBrandLogos,
-  onAction,
-  onPluginAction,
-}: {
-  app: CliAppInfo;
-  plugin?: McpPresetInfo;
-  actionKey: string | null;
-  pluginActionKey: string | null;
-  showBrandLogos: boolean;
-  onAction: (action: "install" | "update" | "uninstall" | "test", name: string) => void;
-  onPluginAction: (action: "enable" | "disable", name: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [pluginOpen, setPluginOpen] = useState(false);
-  const workspace = useWorkspaceTools();
-  const tx = (key: string, fallback: string) => t(key, { defaultValue: fallback });
-  const installBusy = actionKey === `install:${app.name}`;
-  const updateBusy = actionKey === `update:${app.name}`;
-  const uninstallBusy = actionKey === `uninstall:${app.name}`;
-  const testBusy = actionKey === `test:${app.name}`;
-  const busy = installBusy || updateBusy || uninstallBusy || testBusy;
-  const description = app.description || app.requires || app.entry_point || app.name;
-
-  return (
-    <article data-app-name={app.name} className="apps-catalog-row group flex min-w-0 items-center gap-3 rounded-control px-3 py-3 transition-colors settings-hover">
-      <CliAppLogo app={app} showBrandLogos={showBrandLogos} />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <h3 className="truncate text-[14px] font-semibold leading-5 text-foreground">{app.display_name}</h3>
-          <AppsTypeBadge>{tx("settings.apps.cliLabel", "App")}</AppsTypeBadge>
-        </div>
-        <p title={description} className="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{description}</p>
-        {plugin?.enabled === false ? (
-          <button type="button" onClick={() => setPluginOpen(true)} className="text-left text-[12px] font-medium text-destructive underline">
-            {tx("settings.apps.pluginDisabled", "Agent Plugin disabled")}
-          </button>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {app.workspaceItem?.checked && !app.workspaceItem.enabled && workspace.root ? (
-          <AppsActionButton ariaLabel="在此工作区启用" visibleLabel="启用" disabled={workspace.busy}
-            onClick={() => workspace.toggle(app.workspaceItem!)} />
-        ) : null}
-        {app.installed ? (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <AppsActionButton
-                  ariaLabel={tx("settings.cliApps.statusInstalled", "CLI installed")}
-                  busy={testBusy || updateBusy}
-                  disabled={busy}
-                  tone="installed"
-                >
-                  <AppActionsIcon className="h-4 w-4" aria-hidden />
-                </AppsActionButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {app.workspaceItem?.enabled && app.workspaceItem.checked && <DropdownMenuItem onClick={() => workspace.selectCli(app.name)}>
-                  在对话中使用
-                </DropdownMenuItem>}
-                {app.workspaceItem?.enabled ? <DropdownMenuItem onClick={() => workspace.toggle(app.workspaceItem!)}>
-                  在此工作区停用
-                </DropdownMenuItem> : null}
-                {plugin ? (
-                  <DropdownMenuItem disabled={busy} onClick={() => setPluginOpen(true)}>
-                    <AppActionsIcon aria-hidden />
-                    {tx("settings.apps.pluginDetails", "Agent Plugin")}
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem disabled={busy} onClick={() => onAction("test", app.name)}>
-                  <PlayCircle aria-hidden />
-                  {tx("settings.cliApps.test", "Test CLI")}
-                </DropdownMenuItem>
-                {!app.registeredOnly && <DropdownMenuItem disabled={busy} onClick={() => onAction("update", app.name)}>
-                  <UpdateIcon aria-hidden />
-                  {tx("settings.cliApps.update", "Update CLI")}
-                </DropdownMenuItem>}
-                <DropdownMenuItem
-                  tone="destructive"
-                  disabled={busy}
-                  onClick={() => onAction("uninstall", app.name)}
-                >
-                  <Trash2 aria-hidden />
-                  {app.registeredOnly ? "移除登记" : tx("settings.cliApps.uninstall", "Uninstall CLI")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <AppsActionButton
-              ariaLabel={app.registeredOnly ? "移除登记" : tx("settings.cliApps.uninstall", "Uninstall CLI")}
-              busy={uninstallBusy}
-              disabled={busy && !uninstallBusy}
-              tone="danger"
-              onClick={() => onAction("uninstall", app.name)}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-            </AppsActionButton>
-          </>
-        ) : app.install_supported ? (
-          <AppsActionButton
-            ariaLabel={tx("settings.cliApps.install", "Install CLI")}
-            visibleLabel={tx("settings.cliApps.install", "Install CLI")}
-            busy={installBusy}
-            onClick={() => onAction("install", app.name)}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-          </AppsActionButton>
-        ) : (
-          <AppsActionButton ariaLabel={tx("settings.cliApps.unavailable", "Unavailable")} disabled>
-            <Plus className="h-4 w-4" aria-hidden />
-          </AppsActionButton>
-        )}
-      </div>
-      {plugin && pluginOpen ? (
-        <AgentPluginDialog
-          plugin={plugin}
-          open={pluginOpen}
-          actionKey={pluginActionKey}
-          onOpenChange={setPluginOpen}
-          onAction={onPluginAction}
-        />
-      ) : null}
-    </article>
   );
 }
 
@@ -631,10 +408,7 @@ function McpAppsCatalogRow({
       : mcpPresetStatusLabel(preset.status, tx);
   const failureLabel = tx("settings.mcp.connectionFailed", "Connection failed.");
   const failureStatusLabel = failureLabel.replace(/[.!。！]+$/u, "");
-  const description = tx(
-    `settings.mcp.presetDescriptions.${preset.name}`,
-    preset.description || preset.note || preset.name,
-  );
+  const description = preset.description || preset.note || preset.name;
   const detail = description || preset.requires;
   const manualCallback =
     oauthFlow?.completion_input === "callback_url" && Boolean(oauthFlow.authorization_url);
@@ -701,7 +475,7 @@ function McpAppsCatalogRow({
             ) : null}
           </p>
           {preset.workspaceItem?.checked && <span className="text-[12px] text-muted-foreground">
-            {preset.workspaceItem.enabled ? `此工作区可用 ${preset.enabled_tools?.length ?? 0} / ${preset.tool_count ?? 0}` : "已连接 · 此工作区未启用"}
+            {preset.workspaceItem.enabled ? `全局可用 ${preset.enabled_tools?.length ?? 0} / ${preset.tool_count ?? 0}` : "已连接 · 未启用"}
           </span>}
         </div>
         </button>
@@ -1017,36 +791,13 @@ const AppsActionButton = forwardRef<HTMLButtonElement, AppsActionButtonProps>(
   },
 );
 
-function appsTitle(item: AppsCatalogItem): string {
-  return item.kind === "cli" ? item.app.display_name : item.preset.display_name;
-}
-
 function mcpPresetReady(preset: McpPresetInfo): boolean {
   if (preset.workspaceItem) return Boolean(preset.workspaceItem.checked && preset.workspaceItem.enabled && preset.enabled_tools?.length && preset.runtime_status !== "failed");
   if (preset.enabled !== undefined) return preset.enabled;
   return preset.installed && preset.configured && preset.runtime_status === "connected";
 }
 
-function appsReady(item: AppsCatalogItem): boolean {
-  return item.kind === "cli" ? Boolean(item.app.workspaceItem?.enabled && item.app.workspaceItem.checked) : mcpPresetReady(item.preset);
-}
-
-function appsSearchText(item: AppsCatalogItem): string {
-  if (item.kind === "cli") {
-    const app = item.app;
-    return [
-      app.display_name,
-      app.name,
-      app.category,
-      app.description,
-      app.requires,
-      app.entry_point,
-      app.source,
-    ]
-      .join(" ")
-      .toLowerCase();
-  }
-  const preset = item.preset;
+function searchText(preset: McpPresetInfo) {
   return [
     preset.display_name,
     preset.name,
@@ -1469,130 +1220,6 @@ function McpPresetLogo({
       style={{ backgroundColor: bg }}
     >
       {initials}
-    </span>
-  );
-}
-
-function CliAppReadyPanel({
-  app,
-  showBrandLogos,
-  onBackToChat,
-}: {
-  app: CliAppInfo;
-  showBrandLogos: boolean;
-  onBackToChat: () => void;
-}) {
-  const { t } = useTranslation();
-  const showToast = useToast();
-  const [copied, setCopied] = useState(false);
-  const prompt = app.example || `@${app.name} 看看这个程序能做什么。`;
-  const copyPrompt = async () => {
-    const copied = await copyTextToClipboard(prompt);
-    setCopied(copied);
-    if (copied) {
-      window.setTimeout(() => setCopied(false), 1400);
-    } else {
-      showToast?.({ tone: "error", message: t("fileActions.failed"), dedupeKey: "settings:apps:copy-prompt" });
-    }
-  };
-
-  return (
-    <section className="rounded-control bg-settings-surface px-4 py-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <CliAppLogo app={app} showBrandLogos={showBrandLogos} />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h3 className="truncate text-[14px] font-semibold leading-5 text-foreground">
-              {app.display_name}
-            </h3>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-              <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-300" aria-hidden />
-              {t("settings.cliApps.readyStatus", { defaultValue: "Ready" })}
-            </span>
-          </div>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-            <span className="font-mono">@{app.name}</span>
-            <span className="truncate font-mono">{app.entry_point || app.name}</span>
-            <span>{app.category}</span>
-          </div>
-          <p className="mt-1 text-[13px]">{prompt}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={copyPrompt}
-            className="h-8 rounded-full px-3 text-[12px] font-medium text-muted-foreground settings-hover hover:text-foreground"
-          >
-            {copied ? <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden /> : null}
-            {copied
-              ? t("settings.cliApps.readyCopied", { defaultValue: "Copied" })
-              : t("settings.cliApps.readyTry", { name: app.name, defaultValue: "Try @{{name}}" })}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={onBackToChat}
-            className="h-8 rounded-full px-3 text-[12px] font-semibold"
-          >
-            {t("settings.cliApps.openChat", { defaultValue: "Open chat" })}
-            <ChevronRight className="ml-1.5 h-3.5 w-3.5" aria-hidden />
-          </Button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function CliAppLogo({ app, showBrandLogos }: { app: CliAppInfo; showBrandLogos: boolean }) {
-  const logoUrls = useMemo(
-    () => (isGenericRepositoryLogoUrl(app.logo_url) ? [] : logoFallbackUrls(app.logo_url)),
-    [app.logo_url],
-  );
-  const { logoUrl, logoLoaded, onLogoError, onLogoLoad } = useLogoFallback(logoUrls);
-  const initials = app.display_name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || app.name.slice(0, 2).toUpperCase();
-
-  const showRemoteLogo = showBrandLogos && Boolean(logoUrl);
-
-  return (
-    <span
-      className={cn(
-        "relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] text-[12px] font-semibold",
-        showRemoteLogo && logoLoaded ? "bg-transparent" : "bg-muted",
-      )}
-      style={{ color: app.brand_color || "hsl(var(--muted-foreground))" }}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "transition-opacity duration-150 motion-reduce:transition-none",
-          showRemoteLogo && logoLoaded ? "opacity-0" : "opacity-100",
-        )}
-      >
-        {initials}
-      </span>
-      {showRemoteLogo ? (
-        <img
-          src={logoUrl}
-          alt=""
-          decoding="async"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          draggable={false}
-          className={cn(
-            "absolute h-full w-full object-contain transition-opacity duration-150 motion-reduce:transition-none",
-            logoLoaded ? "opacity-100" : "opacity-0",
-          )}
-          onLoad={onLogoLoad}
-          onError={onLogoError}
-        />
-      ) : null}
     </span>
   );
 }

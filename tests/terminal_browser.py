@@ -1,4 +1,4 @@
-"""Windows Chrome + local Docker integration. Only the model is a deterministic test double."""
+"""Windows Chrome + Windows Sandbox integration. Only the model is a deterministic test double."""
 import json
 import io
 import base64
@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from browser_flow import connect, wait
 from operations_flow import tools_message
-from terminal_docker import cleanup_test_volumes, guest_paths
+
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
 
@@ -76,7 +76,7 @@ def main(folder,real=None,package=None):
     import server
     import agent
     import terminal
-    import shlex
+    import base64
     server.initialize()
     repo=folder/"project"
     repo.mkdir()
@@ -87,15 +87,17 @@ def main(folder,real=None,package=None):
         '<a href="//example.invalid">External</a><a href="value.py">Source</a><form><input></form>',encoding="utf8")
     private=folder/"private.txt"
     private.write_text("area outside project")
-    canaries=repr(guest_paths(repo/"value.py")+guest_paths(private))
+    canaries=repr([str(repo/"value.py"),str(private)])
     # This exact code executes once directly and again in a genuine child.
-    code=("import os,socket; assert not any(os.path.exists(p) for p in "+canaries+"); "
-          "s=socket.socket();s.settimeout(4); rc=s.connect_ex(('1.1.1.1',443)); "
-          "print('host paths denied; tcp:',rc==0); assert (rc==0) == EXPECT")
+    code=("import os,urllib.request; assert not any(os.path.exists(p) for p in "+canaries+"); "
+          "assert bool(os.environ.get('HTTPS_PROXY')) == EXPECT")
     def command(online):
         c=code.replace("EXPECT",str(online))
+        if online:
+            c+="; assert urllib.request.urlopen('https://example.com',timeout=15).status == 200"
         script=c+"; import subprocess,sys; print('child:'); subprocess.run([sys.executable,'-c',"+repr(c)+"],check=True)"
-        return "python -m unittest -v && python -c "+shlex.quote(script)
+        encoded = base64.b64encode(script.encode()).decode()
+        return "python -m unittest -v; if ($LASTEXITCODE) {exit $LASTEXITCODE}; python -c \"import base64;exec(base64.b64decode('"+encoded+"'))\""
     model_calls=[]
     def model(cfg,messages,tools):
         assert not any("private-terminal-marker" in str(m) for m in messages)
@@ -154,12 +156,6 @@ def main(folder,real=None,package=None):
             def click(label):
                 js("[...document.querySelectorAll('button')].find(b=>b.textContent==="+json.dumps(label)+").click()")
             until("typeof state!=='undefined' && state?.active==="+str(tid))
-            js("$('settings').click()")
-            until("!!$('terminal-detect')")
-            js("$('terminal-detect').click()")
-            until("$('terminal-result').textContent.includes('检测通过')")
-            js("$('config').close()")
-            print("Chrome: qualified",js("$('terminal-result').textContent"),flush=True)
             if real:
                 prompts = [
                     "请直接调用 edit_files 工具，用相对路径 value.py 在该文件唯一一处将 VALUE = 1 替换为 VALUE = 2。"
@@ -219,7 +215,7 @@ def main(folder,real=None,package=None):
                     assert e.get("exit_code")==0 and "test_value" in e["output"],e
                     print("Chrome:",prompt,e["output"].strip(),flush=True)
             assert (repo/"value.py").read_text()=="VALUE = 2\n" and private.read_text()=="area outside project"
-            send("!printf keep > keep.txt; printf omit > omit.txt")
+            send("!Set-Content keep.txt keep -NoNewline; Set-Content omit.txt omit -NoNewline")
             until("!!document.querySelector('.approval-card input')")
             assert js("[...document.querySelectorAll('.approval-card label')].map(v=>v.textContent)")==["新增 · keep.txt","新增 · omit.txt"]
             js("document.querySelectorAll('.approval-card input')[1].click()")
@@ -231,7 +227,7 @@ def main(folder,real=None,package=None):
                 with zipfile.ZipFile(io.BytesIO(base64.b64decode(blob))) as z:
                     return {n:z.read(n) for n in z.namelist()}
             assert download(js("state.turns.at(-1).events.at(-1)"))=={"keep.txt":b"keep","omit.txt":b"omit"}
-            send("!printf discarded > denied.txt")
+            send("!Set-Content denied.txt discarded -NoNewline")
             until("!!document.querySelector('.approval-card input')")
             click("拒绝")
             assert download(done())=={"denied.txt":b"discarded"} and not (repo/"denied.txt").exists()
@@ -240,18 +236,18 @@ def main(folder,real=None,package=None):
             send("!python -c \"open('data.bin','wb').write(bytes([0,255,123]))\"")
             assert download(done())=={"data.bin":bytes([0,255,123])} and not (repo/"data.bin").exists()
             print("Chrome: downloadable artifacts verified for selective, declined and read-only binary output",flush=True)
-            send("!printf 'ready\\n'; read input; echo received-$input; exit 7")
-            until("state.turns.at(-1)?.events.at(-1)?.waiting===true")
+            send("!Write-Output ready; $answer=[Console]::ReadLine(); Write-Output received-$answer; exit 7")
+            until("state.turns.at(-1)?.events.at(-1)?.output?.includes('ready')")
             js("document.querySelector('[aria-label=进程输入]').value='browser-answer'")
             click("发送输入")
             e=done()
             assert e["exit_code"]==7 and "received-browser-answer" in e["output"],e
             print("Chrome: selective writeback, actual stdin and exit 7",flush=True)
-            send("!python -m http.server 8000 --bind 127.0.0.1")
+            send("!python -u -m http.server 8000 --bind 127.0.0.1")
             until("state.turns.at(-1)?.events.at(-1)?.output?.includes('Serving HTTP')")
             time.sleep(3)
             assert not js("state.turns.at(-1).events.at(-1).waiting")
-            js("document.querySelector('[aria-label=容器服务端口]').value='8000'")
+            js("document.querySelector('[aria-label=沙盒服务端口]').value='8000'")
             click("检测本机预览")
             preview=until("state.turns.at(-1)?.events.at(-1)?.preview_url")
             assert b"value.py" in urllib.request.urlopen(preview,timeout=5).read()
@@ -266,17 +262,6 @@ def main(folder,real=None,package=None):
             except OSError: pass
             else: raise AssertionError("Preview continued after stop")
             print("Chrome: offline preview responded; stop ended process and preview",flush=True)
-            if not real:
-                # Deliberately absent digest tests a missing component without disturbing cached images.
-                with patch.object(terminal,"POLICY_IMAGE","public.ecr.aws/docker/library/python@sha256:"+"0"*64):
-                    send("!echo never-ran",online=True)
-                    until("!!document.querySelector('.approval-card h3')")
-                    click("仅批准本次")
-                    ev=done()
-                    assert ev["status"]=="error" and "下载联网隔离组件" in ev["detail"] and "exit_code" not in ev
-                    js("$('settings').click()")
-                    until("[...document.querySelectorAll('#terminal-settings button')].some(b=>b.textContent==='下载联网隔离组件')")
-                    print("Chrome: missing network policy image stopped execution; setup action visible",flush=True)
 
 
 if __name__=="__main__":
@@ -288,8 +273,4 @@ if __name__=="__main__":
         parser.error("--package needs --real-model")
     cfg=saved_model() if args.real_model else None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        try:
-            main(Path(tmp),cfg,args.package.resolve() if args.package else None)
-        finally:
-            cleanup_test_volumes(tmp)
-
+        main(Path(tmp),cfg,args.package.resolve() if args.package else None)

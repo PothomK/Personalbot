@@ -9,6 +9,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as StandardServer
 from pathlib import Path
 
+import channels
 import agent
 import attachments
 import operations
@@ -52,6 +53,8 @@ def pick_workspace():
 
 def dispatch(name, a):
     tid = a.get("topic")
+    if name.startswith("channel_"):
+        return channels.dispatch(name,a)
     if name.startswith("skills_"):
         return skills.dispatch(name,a)
     if name.startswith("ext_"):
@@ -61,7 +64,7 @@ def dispatch(name, a):
     if name.startswith("terminal_"):
         return operations.terminal_api(name,a)
     if name == "state":
-        return dict(state(tid), presets=provider.PRESETS)
+        return dict(state(tid), presets=provider.PRESETS, sandbox=operations.terminal.config())
     if name == "pick_workspace":
         return pick_workspace()
     if name == "approval":
@@ -95,6 +98,11 @@ def dispatch(name, a):
             if a.get("key"):
                 provider.put_key(cfg["credential"],a["key"])
             c.execute("insert or replace into settings values('model',?)",(json.dumps(cfg),))
+        elif name == "settings_section":
+            section = a.get("section")
+            if section not in ("config","preferences","webToolsDialog","plugins","channelPanel","localPanel"):
+                raise Notice("设置分类无效。")
+            c.execute("insert or replace into settings values('settings_section',?)",(section,))
         elif name == "new":
             root = root_path(a["root"]) if a.get("root") else None
             return new_topic(c,root)
@@ -162,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         files = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
         files["/marked.umd.js"] = "marked.umd.js", "text/javascript"
-        for module in ("operations","attachments","skills","extensions","terminal","webtools","apps","markdown","sidebar"):
+        for module in ("operations","attachments","skills","extensions","terminal","webtools","apps","markdown","sidebar","channels","settings"):
             for ext,mime in (("js","text/javascript"),("css","text/css")):
                 filename = module + "." + ext
                 files["/"+filename] = filename,mime
@@ -222,6 +230,7 @@ def main():
                 time.sleep(0.1)
         raise Notice("已有实例占用当前配置，无法取得本机登录凭据。若旧版仍在运行，请先退出旧版，再双击 Personalbot。")
     initialize()
+    channels.start()
     with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
         server.address = "127.0.0.1:"+str(server.server_port)
         url = "http://"+server.address
@@ -234,6 +243,7 @@ def main():
         try:
             server.serve_forever()
         finally:
+            channels.stop()
             address.unlink(missing_ok=True)
             ui_auth.clear_instance(DATA)
     lock.close()

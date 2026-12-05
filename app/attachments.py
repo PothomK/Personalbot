@@ -28,6 +28,8 @@ TOOLS = [
     tool("list_attachments", "List this conversation's attachment copies, newest first. Page using offset.",
          {"offset": "integer"}),
 ]
+CREATE_FILE = tool("create_chat_file", "Create a new downloadable UTF-8 text file in this conversation. Supply filename and full content.",
+                  {"name":"string","content":"string"}, ["name","content"])
 TOOL_NAMES = {item["function"]["name"] for item in TOOLS}
 
 
@@ -282,15 +284,37 @@ def execute(tid, turn, name, args):
             body = row["body"]
             return {"name": row["name"], "offset": offset, "characters": len(body), "text": body[offset:offset+count],
                     "note": row["note"]}
-        if name != "save_attachment_draft":
-            raise Notice("未知附件操作。")
-        filename = clean_name(args["name"])
-        content = args["content"]
-        if not txt_name(filename) or not isinstance(content, str) or len(content) > TEXT_LIMIT:
-            raise Notice("修改稿须为文本、代码或 Markdown 文件。")
-        data = content.encode("utf8")
-        same = c.execute("select id from attachments where turn=? and draft=1 and name=? and data=?",
-                         (turn, filename, data)).fetchone()
+        raise Notice("未知附件操作。")
+
+
+def save_file(scope, turn, args, event, save, *, revision):
+    from operations import approve_chat_files
+    from storage import db
+    from workspace import Change
+
+    filename = clean_name(args["name"])
+    content = args["content"]
+    if not isinstance(content,str) or len(content)>TEXT_LIMIT or (revision and not txt_name(filename)):
+        raise Notice("请提供有效的文本文件内容；修改稿须使用支持的文本格式。")
+    data = content.encode("utf8")
+    if len(data)>FILE_LIMIT:
+        raise Notice("文件超过 8 MiB。")
+    if revision:
+        with db() as c:
+            if not c.execute("select 1"+JOIN+"and a.id=? and a.turn<=?",(scope.tid,args["id"],turn)).fetchone():
+                raise Notice("此话题中找不到该附件。")
+    elif scope.root:
+        raise Notice("请使用工作区文件工具。")
+
+    approve_chat_files(scope,[Change(filename,None,None,data)],event,save)
+    with db() as c:
+        c.execute("begin immediate")
+        scope.check(c)
+        if not c.execute("select 1 from turns where topic=? and id=? and status='running'",(scope.tid,turn)).fetchone():
+            raise Notice("本轮文件操作已失效。")
+        draft = 1 if revision else 2
+        same = c.execute("select id from attachments where turn=? and draft=? and name=? and data=?",
+                         (turn,draft,filename,data)).fetchone()
         ident = same[0] if same else c.execute("""insert into attachments(turn,name,kind,mime,data,body,draft)
-                        values(?,?,'text','text/plain',?,?,1)""", (turn, filename, data, content)).lastrowid
-        return {"id": ident, "name": filename, "message": "已创建可下载的修改稿。"}
+                        values(?,?,'text','text/plain',?,?,?)""", (turn,filename,data,content,draft)).lastrowid
+    return {"id":ident,"name":filename,"message":"已创建可下载的修改稿。" if revision else "文件已保存到此话题，可下载。"}

@@ -1,6 +1,6 @@
 """Windows integration probes for registration, workspace grants and three MCP transports.
 
-Run with argument 'docker' for the real local Docker isolation backend, or 'sdk' for
+Run with argument 'vm' for the real Windows Sandbox isolation backend, or 'sdk' for
 official Python SDK interoperability on loopback (the SDK is a test dependency).
 All profiles and projects belong to this run.
 """
@@ -91,8 +91,15 @@ def exercise(mode, project):
         api("enable", id=item, enabled=True)
         assert not any(name in schema["function"]["description"] for schema in ext.tools(scope, ""))
         api("policy",id=item,tool=tool,mode="ask")
-        alias = next(v["function"]["name"] for v in ext.tools(scope, "") if name in v["function"]["description"])
+        alias = next(v["function"]["name"] for v in ext.tools(scope, "@"+name) if name in v["function"]["description"])
         assert not ext.tools(other_scope, "")
+        assert any(v["function"]["name"] == alias for v in ext.tools(other_scope, "@"+name))
+        try:
+            ext.execute(scope, alias, args, {}, lambda:None, question="look up information")
+        except Notice:
+            pass
+        else:
+            raise AssertionError("unmentioned tool was invoked")
         # Approve in a read-only topic through the same one-time token used by the WebUI.
         event = {}
         def approve():
@@ -115,18 +122,18 @@ def exercise(mode, project):
                 api("policy",id=item,tool=tool,mode="ask")
                 operations.decide(tid,card["id"],True,[])
         try:
-            ext.execute(scope, alias, args, event, revoke_then_regrant)
+            ext.execute(scope, alias, args, event, revoke_then_regrant, question="@"+name)
         except Notice as exc:
             assert "变化" in str(exc)
         else:
             raise AssertionError("old approval survived revocation")
         event.clear()
-        answer = ext.execute(scope, alias, args, event, approve)
+        answer = ext.execute(scope, alias, args, event, approve, question="@"+name)
         assert expected in answer["text"], answer
         assert event["effect"] and event["mcp_result"] == answer["text"]
         api("policy",id=item,tool=tool,mode="off")
         try:
-            ext.execute(scope, alias, args, {}, lambda:None)
+            ext.execute(scope, alias, args, {}, lambda:None, question="@"+name)
         except Notice:
             pass
         else:
@@ -147,8 +154,8 @@ def exercise(mode, project):
                 api("key",id=item,secret="")
             print("Windows Credential Manager save/mask/clear verified")
 
-    if mode == "docker":
-        image = terminal.qualify(scope.root, terminal.DEFAULT_IMAGE)
+    if mode == "vm":
+        image = terminal.qualify()
         print("Qualified", image)
         item = api("add",kind="cli",name="python",config={"type":"cli","command":"python","args":[]})
         api("test",id=item)
@@ -209,7 +216,7 @@ def exercise(mode, project):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["docker","sdk"])
+    parser.add_argument("mode", choices=["vm","sdk"])
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="personalbot-ext-test-") as temp:
         tmp = Path(temp)

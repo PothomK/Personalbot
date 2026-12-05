@@ -83,8 +83,7 @@ def save(a):
                 if item.get("use_proxy"):
                     item.update(checked=False, tools={}, revision=item["revision"]+1, auth_generation=secrets.token_hex(10))
                     item.pop("error", None)
-                    for grants in data["workspaces"].values():
-                        grants.pop(item["id"], None)
+                    data["global_mcp"].pop(item["id"], None)
             persist(c, data)
     except Exception:
         if created:

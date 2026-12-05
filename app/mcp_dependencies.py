@@ -1,4 +1,4 @@
-"""Prepare local preset packages in a workspace's isolated Docker volume."""
+"""Prepare local preset packages in a workspace's isolated Windows Sandbox cache."""
 from pathlib import Path
 import secrets
 import shlex
@@ -28,36 +28,28 @@ def package(preset):
 
 
 def directory(preset):
-    return "/deps/personalbot-mcp-" + preset["name"]
+    return "C:/deps/personalbot-mcp-" + preset["name"]
 
 
 def preparation(preset):
     name = package(preset)
     path = directory(preset)
     if preset["server"]["command"] == "npx":
-        # Populate the very same npx execution cache used on the offline launch.
-        # Only the runtime's version command runs after npm installs the package.
-        cmd = ["npm", "exec", "--yes", "--cache", path, "--package=" + name, "--", "node", "--version"]
-        script = shlex.join(cmd)
-    else:
-        script = shlex.join(["python3", "-m", "venv", path]) + " && " + shlex.join(
-            [path + "/bin/python", "-m", "pip", "install", "--disable-pip-version-check", "--", name.removesuffix("@latest")])
-    return shlex.join(["/usr/bin/timeout", "-k", "3", "300", "/bin/sh", "-c", script])
+        return terminal.ps_command(["npm.cmd", "exec", "--yes", "--cache", path, "--package=" + name, "--", "node", "--version"])
+    return terminal.pip_install(path, name.removesuffix("@latest"))
 
 
 def apply_runtime(preset, config):
     if not package(preset):
         return
-    path = shlex.quote(directory(preset))
+    path = directory(preset)
     if preset["server"]["command"] == "npx":
-        script = f'if test -d {path}; then export npm_config_cache={path}; fi\nexport npm_config_offline=true\nexec npx "$@"'
+        config["env"].update(npm_config_cache=path, npm_config_offline="true")
     else:
         args = preset["server"]["args"]
         offset = 3 if args[0] == "--from" else 1
-        executable = path + "/bin/" + shlex.quote(args[offset-1].removesuffix("@latest"))
-        script = f'if test -x {executable}; then shift {offset}; exec {executable} "$@"; fi\nexec uvx "$@"'
-    config["command"] = "/bin/sh"
-    config["args"][:0] = ["-c", script, "mcp"]
+        config["command"] = path + "/Scripts/" + args[offset-1].removesuffix("@latest") + ".exe"
+        config["args"] = config["args"][offset:]
 
 
 def plan(a):
@@ -69,9 +61,7 @@ def plan(a):
     with db() as c:
         root = extensions.workspace(c, a)
         scope = operations.Scope(topic(c, a["topic"]))
-        image = terminal.config(root)["id"]
-    if not image:
-        raise Notice("请先在当前工作区的隔离终端设置中检测工具链镜像。")
+        image = terminal.BACKEND
     cmd = preparation(p)
     token = secrets.token_urlsafe(24)
     now = time.monotonic()
@@ -100,11 +90,11 @@ def apply(a):
         with terminal.context(scope.root, scope.tid) as job, tempfile.TemporaryDirectory(prefix="personalbot-mcp-setup-") as tmp:
             job.scope = scope
             if image != job.image_id:
-                raise Notice("工具链镜像已变化，请重新预览。")
+                raise Notice("Windows 沙盒已变化，请重新预览。")
             result = terminal.run(Path(tmp), command, network=True)
         if result["exit_code"]:
             from webtools import redact_links
-            raise Notice("安装运行依赖失败，请检查镜像中的 npm 或 Python 以及公共网络。\n" +
+            raise Notice("安装运行依赖失败，请检查沙盒中的 npm 或 Python 以及公共网络。\n" +
                          redact_links(result["output"][-1000:]))
         return {"message":"运行依赖已在此工作区隔离环境中准备好，可以测试连接。"}
     finally:

@@ -15,12 +15,13 @@ def child(folder):
     storage.initialize()
     project=folder/"project"
     project.mkdir()
-    terminal.qualify(str(project),terminal.DEFAULT_IMAGE)
-    with terminal.context(str(project),7) as job, terminal.container(job,project,True,cache=False):
-        assert terminal.invoke(terminal.exec_args(job,"id","-u")).strip()==b"65534"
-        assert terminal.invoke(terminal.exec_args(job,"/bin/sh","-c","test ! -w /proc/1/fd/0; grep '^Uid:' /proc/1/status")).split()[1]==b"65533"
-        (folder/"job").write_text(job.name)
-        time.sleep(60)
+    terminal.qualify()
+    terminal.require_ready()
+    def progress(**fields):
+        if fields.get("run_id"):
+            (folder/"job").write_text(job.vm)
+    with terminal.context(str(project),7,progress) as job:
+        terminal.run(project, "Start-Sleep -Seconds 120", network=True)
 
 
 def verify(folder):
@@ -28,22 +29,25 @@ def verify(folder):
     import terminal
     proc=subprocess.Popen([sys.executable,str(Path(__file__)),"--child",str(folder)])
     try:
-        end=time.monotonic()+40
+        end=time.monotonic()+300
         while not (folder/"job").exists():
             if proc.poll() is not None or time.monotonic()>end:
-                raise AssertionError("Container could not start")
+                raise AssertionError("Windows Sandbox could not start")
             time.sleep(.1)
         name=(folder/"job").read_text()
-        assert terminal.invoke(["inspect","--format","{{.State.Running}}",name]).strip()==b"true"
-        start=time.monotonic()
+        def running():
+            result = subprocess.run([terminal.launcher(),"list"],capture_output=True,timeout=20,check=True)
+            return name.encode() in result.stdout.lower() or name.encode("utf-16-le") in result.stdout.lower()
+        assert running()
         proc.terminate()
         proc.wait(5)
-        while time.monotonic()-start<18:
-            if not terminal.invoke(["ps","-aq","--filter","name=^/"+name+"$"]).strip():
-                print("PASS Windows owner terminated: online container removed after",round(time.monotonic()-start,2),"seconds")
+        deadline = time.monotonic()+100
+        while time.monotonic() < deadline:
+            if not running():
+                print("PASS Windows Sandbox stopped after host termination")
                 return
-            time.sleep(.25)
-        raise AssertionError("Container survived host lease")
+            time.sleep(.5)
+        raise AssertionError("VM survived host lease")
     finally:
         if proc.poll() is None:
             proc.terminate()

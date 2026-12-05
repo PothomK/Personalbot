@@ -37,9 +37,9 @@ def exercise(temp, release=None):
         tab = wait(target)
         with connect(tab["webSocketDebuggerUrl"], proxy=None) as socket:
             js = Chrome(socket).js
-            wait(lambda: js("Boolean(document.querySelector('#config')?.open && document.querySelector('#openWebTools'))"))
-            js("$('config').querySelector('[data-close]').click();$('openWebTools').click()")
-            wait(lambda: js("$('webToolsDialog').open"))
+            wait(lambda: js("Boolean(document.querySelector('#config')?.hidden === false && document.querySelector('#openWebTools'))"))
+            js("$('settingsBack').click();$('openWebTools').click()")
+            wait(lambda: js("!$('webToolsDialog').hidden && !$('webToolsDialog').inert"))
             assert js("$('webProvider').value === 'bing' && !$('webEnabled').checked")
             assert js("Array.from($('webProvider').options, option=>option.value)") == ["bing", "brave"]
             js("$('webEnabled').click();"

@@ -1,4 +1,4 @@
-"""Read a fixed guest localhost port via docker exec, including offline containers."""
+"""Read a fixed guest localhost port inside an isolated Windows Sandbox."""
 from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -18,35 +18,25 @@ conn.request('GET',sys.argv[2])
 r=conn.getresponse()
 data=r.read(3145729)
 assert len(data)<=3145728
-sys.stdout.buffer.write((str(r.status)+'\\n'+r.getheader('Content-Type','application/octet-stream')+'\\n').encode()+data)
+open(r'C:\\PBReport\\preview','wb').write((str(r.status)+'\\n'+r.getheader('Content-Type','application/octet-stream')+'\\n').encode()+data)
 """
-NODE = """
-const http = require('http');
-const req=http.get({hostname:'127.0.0.1',port:Number(process.argv[1]),path:process.argv[2],timeout:4000},r=>{
-let data=[],size=0;
-r.on('data',chunk=>{size+=chunk.length;if(size>3145728)process.exit(2);data.push(chunk)});
-r.on('end',()=>{process.stdout.write(String(r.statusCode)+'\\n'+(r.headers['content-type'] || 'application/octet-stream')+'\\n');process.stdout.write(Buffer.concat(data));});
-});req.on('timeout',()=>req.destroy());req.on('error',()=>process.exit(1));
-"""
-
-
 def get(job,port,path):
     if not path.startswith("/") or path.startswith("//") or len(path)>4096 or any(ord(c)<32 for c in path):
         raise Notice("预览路径无效。")
-    cmd = 'if command -v python3 >/dev/null; then exec python3 -IS -c "$1" "$3" "$4"; else exec node -e "$2" "$3" "$4"; fi'
-    with subprocess.Popen(terminal.cli(*terminal.exec_args(job,"/bin/sh","-c",cmd,"sh",PYTHON,NODE,str(port),path)),
-                          stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW) as proc:
-        timer=threading.Timer(8,proc.kill)
-        timer.start()
+    # Only the guest receives the URL. This never fetches a host loopback service.
+    import base64
+    encoded = base64.b64encode(PYTHON.encode()).decode("ascii")
+    command = subprocess.list2cmdline([r"C:\PBRuntime\pythonw.exe", "-I", "-c",
+        "import base64;exec(base64.b64decode('" + encoded + "'))", str(port), path])
+    with job.preview_lock:
+        job.check()
         try:
-            data=proc.stdout.read(LIMIT+1024)
-            if len(data)>=LIMIT+1024:
-                proc.kill()
-                raise Notice("预览响应过大。")
-            if proc.wait():
-                raise Notice("容器中的本地服务尚未响应。请核对端口及镜像中的 Python 或 Node.js。")
-        finally:
-            timer.cancel()
+            subprocess.run(terminal.guest_exec(job,command),check=True,timeout=8,
+                           capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError,subprocess.SubprocessError) as exc:
+            raise Notice("沙盒中的服务未响应，请核对端口。") from exc
+        job.preview_stream.seek(0)
+        data=job.preview_stream.read(LIMIT+1024)
     try:
         code,kind,body=data.split(b"\n",2)
         code=int(code)
@@ -54,7 +44,7 @@ def get(job,port,path):
         if not 200<=code<=599 or not re.fullmatch(r"[A-Za-z0-9.+/_=; -]{1,160}",kind) or len(body)>LIMIT:
             raise ValueError()
     except (ValueError,UnicodeError) as exc:
-        raise Notice("容器返回了不支持的预览响应。") from exc
+        raise Notice("沙盒返回了不支持的预览响应。") from exc
     return code,kind,body
 
 

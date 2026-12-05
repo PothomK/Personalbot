@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "Personalbot-v3-Windows-x64.zip"
 
 
-def test_release(tmp, apps_release=False, v4_preview=False):
+def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False):
     if sys.version_info[:2] != (3,12) or importlib.util.find_spec("nanobot"):
         raise RuntimeError("Run with official CPython 3.12 without the nanobot package.")
     src = tmp/"source"
@@ -32,6 +32,9 @@ def test_release(tmp, apps_release=False, v4_preview=False):
     if v4_preview:
         flags = ["--v4-preview"]
         archive_name = "Personalbot-Windows-x64.zip"
+    if chat_release:
+        flags = ["--chat-release"]
+        archive_name = "Personalbot-chat-Windows-x64.zip"
     subprocess.run([sys.executable,"-I","-S",str(src/"packaging/build.py"),*flags],cwd=src,env=env,check=True)
     with ZipFile(src/"dist"/archive_name) as z:
         assert not z.testzip()
@@ -46,6 +49,8 @@ def test_release(tmp, apps_release=False, v4_preview=False):
     marker = tmp/"runtime-check.json"
     probe = "import sys,json,importlib.util,pathlib;pathlib.Path(sys.argv[1]).write_text(json.dumps([sys.path,importlib.util.find_spec('nanobot') is None]))"
     subprocess.run([str(runtime),"-c",probe,str(marker)],cwd=tmp,env=env,check=True)
+    if chat_release:
+        subprocess.run([str(runtime),"-c","import channel_protocols as p; assert p.qr_matrix('release'); from websockets.sync.client import connect; from lark_oapi.ws.pb.pbbp2_pb2 import Frame; assert Frame(SeqID=0,LogID=0,service=1,method=0).SerializeToString()"],cwd=tmp,env=env,check=True)
     paths, absent = json.loads(marker.read_text())
     assert absent and all(Path(p).is_relative_to(install) for p in paths)
     print("Standalone runtime: nanobot absent; all import paths inside extracted archive.",flush=True)
@@ -92,5 +97,5 @@ def test_release(tmp, apps_release=False, v4_preview=False):
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        test_release(Path(folder), "--apps-release" in sys.argv[1:], "--v4-preview" in sys.argv[1:])
+        test_release(Path(folder), "--apps-release" in sys.argv[1:], "--v4-preview" in sys.argv[1:], "--chat-release" in sys.argv[1:])
 

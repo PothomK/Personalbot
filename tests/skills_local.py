@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -26,6 +27,31 @@ def run(tmp):
             return
         raise AssertionError("Expected the operation to be rejected")
 
+    # Upgrade a pre-global database and ensure the old workspace rows cannot
+    # resurrect a later global disable on restart.
+    with sqlite3.connect(":memory:") as legacy:
+        legacy.execute("create table skills(name text primary key,source text)")
+        legacy.execute("insert into skills values('guide','local')")
+        legacy.execute("create table skill_enabled(root text,skill text)")
+        legacy.execute("insert into skill_enabled values('old-root','guide')")
+        skills.initialize(legacy)
+        assert legacy.execute("select enabled from skills").fetchone()[0] == 1
+        legacy.execute("update skills set enabled=0")
+        skills.initialize(legacy)
+        assert legacy.execute("select enabled from skills").fetchone()[0] == 0
+
+        legacy.execute("create table settings(name text primary key,value text)")
+        original = {"items":{"docs":{"type":"http","tools":{"read":{}, "write":{}}}},
+                    "workspaces":{"a":{"docs":{"policies":{"read":"auto","write":"auto"}}},
+                                  "b":{"docs":{"policies":{"read":"ask"}}}}}
+        extensions.persist(legacy, original)
+        upgraded = extensions.load(legacy)
+        assert upgraded["global_mcp"]["docs"]["policies"] == {"read":"ask"}
+        assert upgraded["workspaces"] == {"a":{}, "b":{}}
+        upgraded["global_mcp"].clear()
+        extensions.persist(legacy, upgraded)
+        assert not extensions.load(legacy)["global_mcp"]
+
     storage.initialize()
     project, other = tmp/"project",tmp/"other"
     project.mkdir()
@@ -39,14 +65,16 @@ def run(tmp):
     assert opened["skills"][0]["files"]==["SKILL.md","assets/template.bin"]
     assert skills.install(opened["token"])==["tutorial"]
     denied(lambda:skills.install(opened["token"]))
-    denied(lambda:skills.invocation(scope,"$tutorial help"))
+    denied(lambda:skills.invocations(scope,"$tutorial help"))
     context = {"topic":first,"epoch":scope.epoch,"name":"tutorial","enabled":True}
     skills.dispatch("skills_enable",context)
-    assert skills.invocation(scope,"$tutorial help")[2]["assets/template.bin"]==b"\xff\x00"
-    denied(lambda:skills.invocation(other_scope,"$tutorial help"))
+    assert skills.invocations(scope,"$tutorial help")[0][2]["assets/template.bin"]==b"\xff\x00"
+    assert skills.invocations(other_scope,"请使用 $tutorial 帮忙")[0][0] == "tutorial"
+    assert not skills.invocations(other_scope, "Read the introduction.")
+    assert not skills.invocations(other_scope, "@tutorial help")
     with storage.db() as c:
         storage.move_topic(c,first,str(other))
-    denied(lambda:skills.invocation(scope,"$tutorial help"))
+    denied(lambda:skills.invocations(scope,"$tutorial help"))
     denied(lambda:skills.dispatch("skills_enable",context))
     # A colliding service must roll back all newly staged skills in the same package.
     servers = {"docs":{"url":"https://learn.microsoft.com/api/mcp"}}

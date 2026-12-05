@@ -147,10 +147,10 @@ def exercise(tmp):
                     if r.get("id")==seq:break
                 if "exceptionDetails" in r["result"]:raise AssertionError(r["result"]["exceptionDetails"])
                 return r["result"]["result"].get("value")
-            wait(lambda:js("document.querySelector('#config')?.open"))
+            wait(lambda:js("document.querySelector('#config')?.hidden === false"))
             js("$('provider').value='自定义';$('provider').onchange();$('model').value='fixture';$('base').value="+json.dumps(base)+";$('key').value="+json.dumps(Model.secret)+";$('test').click()")
             wait(lambda:js("$('testResult').textContent.includes('往返成功')"))
-            js("$('config').querySelector('[data-close]').click()")
+            js("$('settingsBack').click()")
             initial = js("active")
             def menu(selector, label):
                 js("document.querySelector("+json.dumps(selector)+").dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))")
@@ -206,13 +206,13 @@ def exercise(tmp):
             click_group(project,'group-add')
             wait(lambda:js("state.turns.length===0 && !!state.topics.find(t=>t.id===active).root"))
             child=js("active")
-            js("$('settings').click()")
+            js("$('preferencesOpen').click()")
             assert js("document.querySelector('.pref input').value")=="回答用中文"
             js("document.querySelector('.pref input').value='先给结论';document.querySelector('.pref button').click()")
             wait(lambda:js("state.prefs[0]?.text==='先给结论'"))
             js("document.querySelectorAll('.pref button')[1].click()")
             wait(lambda:js("state.prefs.length===0"))
-            js("$('config').querySelector('[data-close]').click();$('new').click()")
+            js("$('settingsBack').click();$('new').click()")
             wait(lambda:js("!state.topics.find(t=>t.id===active).root"))
             independent=js("active")
             js("$('question').value='未发送的草稿'")

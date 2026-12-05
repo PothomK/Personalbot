@@ -99,9 +99,10 @@ def exercise(tmp):
                     js(f"document.querySelectorAll('.approval-actions button')[{i}].click()")
                 def token():
                     return js("state.turns.at(-1).events.at(-1).card.id")
-                send("disabled")
-                done()
-                assert "终端命令已停止" in js("$('chat').textContent")
+                with patch.object(terminal,"probe",side_effect=server.Notice("测试环境未启用沙盒")):
+                    send("disabled")
+                    done()
+                assert "已停止本次本地执行" in js("$('chat').textContent")
                 with patch.object(terminal,"require_available",lambda:None), patch.object(terminal,"run",run), \
                      patch("operations.approval", wraps=agent.operations.approval) as approvals:
                     send("repair")

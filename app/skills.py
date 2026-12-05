@@ -17,6 +17,7 @@ from project import Notice
 from provider import NoRedirect
 from storage import db, topic
 from workspace import relative
+from plugin_mentions import named
 
 MAX_BYTES = 8 * 1024 * 1024
 NAME = re.compile(r"[\w][\w.-]{0,63}", re.UNICODE)
@@ -28,7 +29,10 @@ preview_lock = threading.Lock()
 def initialize(c):
     c.execute("create table if not exists skills(name text primary key collate nocase, source text not null)")
     c.execute("create table if not exists skill_files(skill text, path text, data blob not null, primary key(skill,path))")
-    c.execute("create table if not exists skill_enabled(root text,skill text,primary key(root,skill))")
+    if "enabled" not in {row[1] for row in c.execute("pragma table_info(skills)")}:
+        c.execute("alter table skills add column enabled integer not null default 0")
+        if c.execute("select 1 from sqlite_master where type='table' and name='skill_enabled'").fetchone():
+            c.execute("update skills set enabled=1 where name in (select skill from skill_enabled)")
 
 
 def valid_name(name):
@@ -167,7 +171,7 @@ def install(token):
         with db() as c:
             c.execute("begin immediate")
             for n,(files,_) in units.items():
-                c.execute("insert into skills values(?,?)",(n,source))
+                c.execute("insert into skills(name,source) values(?,?)",(n,source))
                 c.executemany("insert into skill_files values(?,?,?)",((n,k,v) for k,v in files.items()))
             if servers:
                 extensions.install_servers(c,servers,assets=assets)
@@ -200,31 +204,30 @@ def dispatch(action, a):
     with db() as c:
         c.execute("begin immediate")
         current = topic(c,a["topic"])
-        root = current["root"]
         if action=="skills_list":
-            return [dict(row) for row in c.execute("select s.*,exists(select 1 from skill_enabled e where e.root=? and e.skill=s.name) enabled from skills s order by name",(root,))]
-        if action=="skills_enable" and root and not current["archived"] and current["epoch"]==a.get("epoch"):
+            return [dict(row, enabled=bool(row["enabled"])) for row in c.execute("select name,source,enabled from skills order by name")]
+        if action=="skills_enable" and not current["archived"] and current["epoch"]==a.get("epoch"):
             n = valid_name(a["name"])
-            if not c.execute("select 1 from skills where name=?",(n,)).fetchone() or type(a["enabled"]) is not bool:
+            if type(a["enabled"]) is not bool or not c.execute(
+                "update skills set enabled=? where name=?", (a["enabled"], n)
+            ).rowcount:
                 raise Notice("技能不存在或授权无效。")
-            if a["enabled"]:
-                c.execute("insert or ignore into skill_enabled values(?,?)",(root,n))
-            else:
-                c.execute("delete from skill_enabled where root=? and skill=?",(root,n))
             return True
     raise Notice("请选择当前工作区，刷新后重试。")
 
 
-def invocation(scope, question):
-    m = re.match(r"^\$([^\s]+)(?:\s|$)",question)
-    if not m:
-        return None
-    name = valid_name(m[1])
+def invocations(scope, question):
     with db() as c:
         scope.check(c)
-        row = c.execute("select source from skills join skill_enabled on skills.name=skill_enabled.skill where skill=? and root=?",(name,scope.root)).fetchone()
-        if not row:
-            raise Notice("此工作区尚未启用该技能。")
-        files = {r["path"]:r["data"] for r in c.execute("select path,data from skill_files where skill=?",(name,))}
-    return name,row["source"],files
-
+        selected = []
+        for row in c.execute("select name,source,enabled from skills order by name"):
+            name = row["name"]
+            if not named(question, name, "$"):
+                continue
+            if not row["enabled"]:
+                if "$" + name.casefold() in question.casefold():
+                    raise Notice("尚未启用技能 $" + name)
+                continue
+            files = {r["path"]: r["data"] for r in c.execute("select path,data from skill_files where skill=?", (name,))}
+            selected.append((name, row["source"], files))
+        return selected

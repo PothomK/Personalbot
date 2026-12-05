@@ -1,4 +1,4 @@
-"""Global extension connections and per-workspace capabilities stored with the app."""
+"""Global MCP connections and grants, plus legacy workspace CLI capabilities."""
 from hashlib import sha256
 import json
 import re
@@ -11,6 +11,7 @@ from pathlib import Path
 import mcp_client
 import mcp_catalog
 import cli_apps
+from plugin_mentions import named
 import operations
 import provider
 import terminal
@@ -25,7 +26,23 @@ CLI_INPUT = {"type": "object", "properties": {"args": {"type": "array", "items":
 
 def load(c):
     row = c.execute("select value from settings where name=?", (KEY,)).fetchone()
-    return json.loads(row[0]) if row else {"items": {}, "workspaces": {}}
+    data = json.loads(row[0]) if row else {"items": {}, "workspaces": {}}
+    if "global_mcp" not in data:
+        # Preserve configured connections. Where legacy policies disagree,
+        # keep the least permissive mode among workspaces that enabled it.
+        data["global_mcp"] = {}
+        for item_id, item in data["items"].items():
+            if item["type"] == "cli":
+                continue
+            earlier = [grants.pop(item_id) for grants in data["workspaces"].values() if item_id in grants]
+            if earlier:
+                policies = {}
+                for name in item["tools"]:
+                    modes = [grant.get("policies", {}).get(name, "off") for grant in earlier]
+                    if all(mode in ("auto", "ask") for mode in modes):
+                        policies[name] = "ask" if "ask" in modes else "auto"
+                data["global_mcp"][item_id] = dict(grant_id=earlier[0].get("grant_id"), policies=policies)
+    return data
 
 
 def persist(c, data):
@@ -46,7 +63,7 @@ def argv(args):
 
 
 def program(name):
-    if not isinstance(name, str) or not re.fullmatch(r"(?:/[\w.+-]+)*/?[\w.+-]+", name) or ".." in name.split("/"):
+    if not isinstance(name, str) or not re.fullmatch(r"(?:[A-Za-z]:[/\\])?(?:[\w.+-]+[/\\])*[\w.+-]+", name) or ".." in re.split(r"[/\\]", name):
         raise Notice("请填写隔离环境内的程序名或绝对路径。")
     return name
 
@@ -137,7 +154,7 @@ def cli_receipt(item, key):
 
 
 def public(data, root):
-    grants = data["workspaces"].get(root, {})
+    grants = {**data["workspaces"].get(root, {}), **data["global_mcp"]}
     managed_key = cli_apps.context_key(root) if any(v["type"] == "cli" for v in data["items"].values()) else None
     return [dict({k: v for k, v in item.items() if k not in ("credential", "mcp_field_refs", "auth_generation", "cli_checks")},
                  hasKey=bool(item["credential"] or mcp_catalog.refs(item)), hasBearer=bool(item["credential"]),
@@ -179,9 +196,6 @@ def test_custom_cli(item, scope):
         job.scope = scope
         key = cli_apps.context_key(scope.root, job.image_id, scope.identity)
         pending = {"pending": secrets.token_hex(12)}
-        if not key:
-            terminal.require_available()
-            raise Notice("请先检测当前工作区的工具链镜像。")
         with db() as c:
             c.execute("begin immediate")
             scope.check(c)
@@ -191,7 +205,7 @@ def test_custom_cli(item, scope):
             current.setdefault("cli_checks", {})[key] = pending
             persist(c, data)
         terminal.require_available()
-        result = terminal.run(Path(tmp), "command -v " + shlex.quote(item["command"]), network=False)
+        result = terminal.run(Path(tmp), "Get-Command -CommandType Application -Name " + terminal.ps_arg(item["command"]), network=False)
         if result["exit_code"] != 0:
             raise Notice("当前工作区的隔离环境未找到已登记的程序。")
         with db() as c:
@@ -241,11 +255,10 @@ def test_connection(a):
         current = item_by_id(data, item["id"])
         if current["revision"] != item["revision"]:
             raise Notice("连接在测试期间已变化，请重新测试。")
-        for grants in data["workspaces"].values():
-            permissions = grants.get(item["id"], {}).get("policies", {})
-            for name in list(permissions):
-                if name not in found or found[name] != item["tools"].get(name):
-                    del permissions[name]
+        permissions = data["global_mcp"].get(item["id"], {}).get("policies", {})
+        for name in list(permissions):
+            if name not in found or found[name] != item["tools"].get(name):
+                del permissions[name]
         current.pop("error", None)
         current.update(checked=True, tools=found, revision=item["revision"]+1)
         persist(c, data)
@@ -279,8 +292,7 @@ def dispatch(name, a):
                 mcp_auth.forget(item)
                 item.update(auth_generation=secrets.token_hex(10), checked=False, tools={}, revision=item["revision"]+1)
                 item.pop("error", None)
-                for grants in data["workspaces"].values():
-                    grants.pop(item["id"], None)
+                data["global_mcp"].pop(item["id"], None)
                 persist(c, data)
             return mcp_auth.start(item)
         if name == "ext_mcp_oauth_status":
@@ -327,7 +339,7 @@ def dispatch(name, a):
                     forget_key(target)
                 item.update(credential=target if secret else None, tools={}, checked=False,
                             revision=item["revision"]+1)
-                for grants in data["workspaces"].values():
+                for grants in (data["global_mcp"], *data["workspaces"].values()):
                     grants.pop(item_id, None)
             elif name == "ext_remove":
                 if item.get("auth") == "oauth":
@@ -340,11 +352,17 @@ def dispatch(name, a):
                 bundle = item.get("bundle")
                 if bundle and all(v.get("bundle") != bundle for v in data["items"].values()):
                     c.execute("delete from mcp_bundle_files where bundle=?", (bundle,))
-                for grants in data["workspaces"].values():
+                for grants in (data["global_mcp"], *data["workspaces"].values()):
                     grants.pop(item_id, None)
             elif name in ("ext_enable", "ext_policy", "ext_policies"):
-                root = workspace(c, a)
-                grants = data["workspaces"].setdefault(root, {})
+                if item["type"] == "cli":
+                    root = workspace(c, a)
+                    grants = data["workspaces"].setdefault(root, {})
+                else:
+                    current = topic(c, a["topic"])
+                    if current["archived"] or current["epoch"] != a.get("epoch"):
+                        raise Notice("话题已变化，请重新打开插件设置。")
+                    grants = data["global_mcp"]
                 if name == "ext_enable":
                     if type(a.get("enabled")) is not bool:
                         raise Notice("启用设置无效。")
@@ -395,7 +413,8 @@ def bindings(c, scope):
     scope.check(c)
     data = load(c)
     result = {}
-    for item_id, grant in data["workspaces"].get(scope.root, {}).items():
+    grants = {**data["workspaces"].get(scope.root, {}), **data["global_mcp"]}
+    for item_id, grant in grants.items():
         item = dict(item_by_id(data, item_id), grant_id=grant.get("grant_id"))
         permissions = grant.get("policies", {})
         if custom_cli(item):
@@ -416,11 +435,20 @@ def bindings(c, scope):
     return result
 
 
+def mcp_mentioned(question, item):
+    if named(question, item["name"], "@"):
+        return True
+    display = mcp_catalog.PRESETS.get(item.get("preset"), {}).get("display_name")
+    return bool(display and named(question, display, "@"))
+
+
 def tools(scope, question):
     with db() as c:
         current = bindings(c, scope)
     schemas = []
     for alias, (item, tool, mode) in current.items():
+        if tool and not mcp_mentioned(question, item):
+            continue
         if tool:
             desc = item["name"] + " / " + tool["name"] + " · " + tool["description"]
             params = tool["inputSchema"]
@@ -442,26 +470,6 @@ def requested_cli(scope, question):
     raise Notice("当前工作区未启用此 CLI 工具。")
 
 
-def mentioned_tools(scope, question):
-    """Resolve explicit app mentions against this topic's current grants."""
-    mentions = list(re.finditer(r"(?<![\w@])@([\w.-]+)", question))
-    if not mentions:
-        return set()
-    with db() as c:
-        current = bindings(c, scope)
-    available = {}
-    for alias, (item, _, _) in current.items():
-        available.setdefault(item["name"].casefold(), set()).add(alias)
-    selected = set()
-    for mention in mentions:
-        name = mention[1].casefold()
-        if name in available:
-            selected.update(available[name])
-        elif mention.start() == 0:
-            raise Notice("当前工作区没有可用的 @" + mention[1] + "。请在应用与工具中检查启用状态和工具权限。")
-    return selected
-
-
 class ExtensionScope(operations.Scope):
     """Recheck this exact grant wherever terminal execution rechecks its topic."""
     def __init__(self, original, name, binding):
@@ -474,12 +482,12 @@ class ExtensionScope(operations.Scope):
             raise Notice("授权或工具定义已变化，请重新调用。")
 
 
-def execute(scope, name, args, event, save):
+def execute(scope, name, args, event, save, *, question=""):
     def authorized():
         with db() as c:
             entry = bindings(c, scope).get(name)
-        if not entry:
-            raise Notice("此工作区的工具授权已失效。")
+        if not entry or (entry[1] and not mcp_mentioned(question, entry[0])):
+            raise Notice("本轮未点名此插件或工具授权已失效。")
         return entry
 
     item, tool, mode = entry = authorized()
@@ -487,7 +495,7 @@ def execute(scope, name, args, event, save):
     if not isinstance(args, dict):
         raise Notice("工具参数必须是对象。")
     if tool is None:
-        cmd = shlex.join([item["command"], *item["args"], *argv(args.get("args"))])
+        cmd = terminal.ps_command([item["command"], *item["args"], *argv(args.get("args"))])
         event["path"] = "@" + item["name"]
         return operations.shell(grant_scope, dict(args, command=cmd), event, save)
     encoded = json.dumps(args, ensure_ascii=False, allow_nan=False, indent=2)

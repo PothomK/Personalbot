@@ -1,0 +1,223 @@
+/* Shared geometry for the conversation column and its composer. */
+:root {
+  --canvas: #151719;
+  --sidebar: #191b1d;
+  --surface: #242729;
+  --edge: #414649;
+  --text: #edf0ef;
+  --muted: #b1b8b6;
+  --mint: #abebc5;
+  --rail: 52px;
+}
+body { background: var(--canvas); }
+#topicNavigation, body > main, body > aside, #settingsMenu {
+  color: var(--text);
+  color-scheme: dark;
+}
+#topicNavigation {
+  width: clamp(270px, 26vw, 370px);
+  padding: 22px 14px 20px calc(var(--rail) + 14px);
+  background: var(--sidebar);
+  border-right: 1px solid var(--edge);
+}
+#topicNavigation .settings-rail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 0;
+  padding: 0 0 16px;
+  border-right: 1px solid var(--edge);
+  background: var(--canvas);
+}
+#openSettingsMenu {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  font: 24px/1 "Segoe UI Symbol", sans-serif;
+}
+#topicNavigation button:hover { background: #292d2e; }
+.brand { margin: 0 0 22px; }
+.brand b { color: #112c1c; background: var(--mint); }
+#new { border-color: var(--edge); }
+.group-name::before, .workspace .topic-row > button:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 10px;
+  margin-right: 8px;
+  border: 1px solid currentColor;
+  border-top-width: 3px;
+  border-radius: 2px;
+  opacity: .75;
+}
+.workspace .topic-row > button:first-child::before {
+  width: 8px;
+  height: 11px;
+  border-width: 1px;
+  vertical-align: -1px;
+}
+#topicNavigation .topic-row:has([aria-current="page"]), #topicNavigation button.active { background: #314139; }
+body > main { padding: 0 0 18px; }
+body > main > header {
+  padding: 12px 22px;
+  min-height: 52px;
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--edge);
+}
+#title { font-size: 17px; font-weight: 550; }
+#workspaceCrumb { overflow-wrap: anywhere; color: var(--muted); }
+#workspaceCrumb::after { content: "/"; margin-left: 12px; color: #838a87; }
+.workspace-info { padding: 0 22px; border: 0; flex-wrap: wrap; }
+#root, #terminalStatus, #chat > .empty, main .tool { color: var(--muted); }
+#root { margin: 8px 0; padding: 0; font-size: 13px; }
+#chat, #composer, #pendingFiles, #directNetOption {
+  width: auto;
+  margin-inline: clamp(16px, 2.5%, 40px);
+}
+#chat { padding: 18px 0; --link-color: var(--mint); }
+#chat .markdown-answer { padding-inline: 19px; }
+#chat .user { max-width: 84%; background: #303437; }
+#composer {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-color: #555b5d;
+  background: var(--surface);
+}
+.access-control {
+  position: relative;
+  grid-column: 2;
+  align-self: center;
+  justify-self: start;
+  max-width: 100%;
+}
+#composer .add-control { align-self: center; }
+#plus span {
+  width: 16px;
+  height: 16px;
+  font-size: 0;
+  background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat,
+              linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
+}
+#access {
+  display: block;
+  max-width: 100%;
+  appearance: none;
+  padding: 5px 7px;
+  font-weight: 550;
+  line-height: 20px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#accessHint {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--text);
+  background: #292c2e;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#access:focus-visible { border-color: var(--edge); }
+#access:focus-visible:not(:open) + #accessHint { display: block; }
+@media (hover: hover) {
+  #access:enabled:hover { border-color: var(--edge); background: #303437; color: var(--text); }
+  #access:enabled:hover:not(:open) + #accessHint { display: block; }
+}
+@supports (appearance: base-select) {
+  #access, #access::picker(select) { appearance: base-select; }
+  #access { display: flex; align-items: center; }
+  #access::picker-icon { display: none; }
+  #access:focus:not(:focus-visible) { outline: none; }
+  #access::picker(select) {
+    position-area: top span-right;
+    position-try-fallbacks: flip-block, flip-inline;
+    width: min(300px, calc(100vw - 84px));
+    max-height: 50dvh;
+    overflow: auto;
+    margin-block: 6px;
+    padding: 4px;
+    color: var(--text);
+    background: #292c2e;
+    border: 1px solid #464a4c;
+    border-radius: 16px;
+    box-shadow: 0 8px 24px #0005;
+  }
+  #access option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    align-items: center;
+    gap: 3px 9px;
+    padding: 10px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.35;
+    cursor: pointer;
+  }
+  #access option:hover, #access option:focus-visible { background: #3a3e40; }
+  #access option::after {
+    content: attr(aria-description);
+    grid-area: 2 / 1;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: normal;
+  }
+  #access option::checkmark { grid-area: 1 / 2 / span 2; color: var(--mint); }
+}
+#send { grid-column: 3; }
+#question::placeholder, #plus { color: var(--muted); }
+#plus:hover { color: var(--text); background: #34393a; }
+#composer #send { background: var(--mint); border-color: var(--mint); color: #102b1c; }
+#composer #send:disabled { opacity: .5; cursor: default; }
+#composer:has(#question:not(:placeholder-shown)) #send:not(:disabled),
+#pendingFiles:not(:empty) ~ #composer #send:not(:disabled) { background: var(--mint); border-color: var(--mint); color: #102b1c; }
+body > aside, #settingsMenu { background: var(--surface); border-color: var(--edge); }
+body > aside button, #settingsMenu button, #terminalStatus button, #openTopicNav,
+#chat button:not(.approval-card button), #restore {
+  background: #2d3233; color: var(--text); border-color: var(--edge);
+}
+body > aside .line { color: #202020; }
+#settingsMenu { width: min(360px, 92vw); padding: 18px; }
+#settingsMenu h2 { margin: 0; font-size: 18px; }
+.settings-list { display: grid; gap: 6px; margin-top: 16px; }
+.settings-list button { padding: 10px 12px; text-align: left; }
+#settingsMenu #quit { color: #efb4ad; }
+body > dialog:not(#settingsMenu) {
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--edge);
+}
+body > dialog :is(input, select, textarea, button):not(.primary, #confirmDelete),
+#recentWorkspaces button {
+  color: var(--text);
+  background: #303437;
+  border-color: #505658;
+}
+body > dialog :is(p, output) { color: var(--muted); }
+#topicMenu, #addMenu, .app-mentions { color: var(--text); background: var(--surface); border-color: var(--edge); }
+#topicMenu button, #addMenu button, .app-mentions button { color: inherit; background: transparent; }
+.app-mentions button[aria-selected="true"], #topicMenu button:hover, #addMenu button:hover { background: #38403d; }
+main .attachment-chip { background: #26362e; border-color: #47594d; }
+main .attachment-warning { color: #efcb95; }
+.approval-card { color-scheme: light; }
+@media (max-width: 780px) {
+  #topicNavigation { width: 100%; }
+  body > main > header, .workspace-info { padding-inline: 14px; }
+  body > main { padding-bottom: 10px; }
+  #workspaceCrumb { display: none; }
+  #access { min-height: 40px; }
+}

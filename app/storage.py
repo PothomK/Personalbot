@@ -52,6 +52,10 @@ def initialize():
         CREATE INDEX IF NOT EXISTS turns_topic ON turns(topic,id);
         CREATE TABLE IF NOT EXISTS prefs(id INTEGER PRIMARY KEY,text TEXT NOT NULL);
         """)
+        import channels
+        c.executescript(channels.schema)
+        if "received" not in {r[1] for r in c.execute("pragma table_info(channel_requests)")}:
+            c.execute("alter table channel_requests add column received real default 0")
         c.execute("begin immediate")
         # Older V3 profiles used a separate reader and a different default search provider.
         c.execute("""update settings set value=json_set(value,'$.provider','bing')
@@ -77,6 +81,8 @@ def initialize():
         c.execute("""create trigger if not exists record_turn_source after insert on turns
                      begin update turns set source_root=(select root from topics where id=new.topic)
                      where id=new.id; end""")
+        if "origin" not in {r[1] for r in c.execute("pragma table_info(turns)")}:
+            c.execute("alter table turns add column origin text not null default 'local'")
         attachments.initialize(c)
         import skills
         skills.initialize(c)
@@ -93,13 +99,14 @@ def initialize():
 def remember_topic(c, tid):
     c.execute("insert or replace into settings(name,value) values('active_topic',?)",(tid,))
 
-def new_topic(c, root=None):
+def new_topic(c, root=None, *, activate=True):
     c.execute("""update settings set value=max(cast(value as integer),
                  (select coalesce(max(id),0) from topics))+1 where name='last_topic_id'""")
     tid = c.execute("""insert into topics(id,root,title,touched)
                         select value,?,?,? from settings where name='last_topic_id'""",
                      (root,"新话题",time.time_ns())).lastrowid
-    remember_topic(c,tid)
+    if activate:
+        remember_topic(c,tid)
     return tid
 
 def rename_topic(c, tid, title, previous_title=None):
@@ -153,8 +160,8 @@ def move_topic(c, tid, root):
 
 def set_access(c, tid, access):
     t = topic(c, tid)
-    if not t["root"] or t["archived"] or access not in ("read","write"):
-        raise Notice("请选择有效工作区及访问权限。")
+    if t["archived"] or access not in ("read","write"):
+        raise Notice("请选择有效的对话文件权限。")
     if t["access"] != access:
         c.execute("update topics set access=?,epoch=epoch+1 where id=?", (access,tid))
     return access
@@ -200,5 +207,6 @@ def state(tid=None):
                 v[k] = json.loads(v[k])
             v["attachments"] = attachments.metadata(c,tid,v["id"])
             turns.append(v)
-        return dict(topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
+        section = c.execute("select value from settings where name='settings_section'").fetchone()
+        return dict(settings_section=section[0] if section else "config",channels_active=bool(c.execute("select 1 from channel_accounts where enabled=1").fetchone()),topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
 

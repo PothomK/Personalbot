@@ -66,13 +66,18 @@ class Model(BaseHTTPRequestHandler):
                     ids = [x["id"] for x in files if x["name"] in ("original.py","supplies.md","minutes.docx","report.pdf")]
                     assert len(ids) == 4
                     msg = self.tools("read_attachment", [{"id": ident} for ident in ids])
+                elif text.startswith("生成话题文件"):
+                    assert "create_chat_file" in [t["function"]["name"] for t in request["tools"]]
+                    msg = self.tools("create_chat_file",[{"name":"notes.txt","content":"conversation file"}])
                 elif "重看图片" in text:
                     previous = json.loads(text.split("本话题较早附件：\n")[1].splitlines()[0])
                     msg = self.tools("read_attachment", [{"id": next(i["id"] for i in previous if i["kind"] == "image")}])
                 else:
                     raise AssertionError(text[:80])
             elif last["role"] == "tool":
-                if "已创建可下载的修改稿" in last["content"]:
+                if last["tool_call_id"].startswith("create_chat_file"):
+                    msg = {"content": last["content"]}
+                elif "已创建可下载的修改稿" in last["content"]:
                     msg = {"content":"已核对四份材料，修改稿已生成。"}
                 else:
                     payload = {item["name"]: item["text"] for item in [json.loads(m["content"]) for m in messages if m["role"]=="tool"]}
@@ -168,9 +173,10 @@ def exercise(tmp, release=None):
             downloads.mkdir()
             ch.call("Browser.setDownloadBehavior",behavior="allow",downloadPath=str(downloads))
             ch.call("Page.setInterceptFileChooserDialog",enabled=True)
-            wait(lambda:js("document.querySelector('#config')?.open"))
+            wait(lambda:js("document.querySelector('#config')?.hidden === false"))
             js("$('provider').value='自定义';$('provider').onchange();$('model').value='fixture';$('base').value="+json.dumps(base)+";$('configForm').requestSubmit()")
-            wait(lambda:js("!$('config').open"))
+            wait(lambda:js("$('testResult').textContent.includes('已保存')"))
+            js("$('settingsBack').click()")
             ch.select_files([tmp/f for f in ("original.py","minutes.docx","report.pdf","blank.pdf","pixel.png")])
             wait(lambda:js("document.querySelector('.attachment-warning')?.textContent.includes('未启用图片')"))
             ch.send("检视材料")
@@ -181,6 +187,8 @@ def exercise(tmp, release=None):
             js("(()=>{let dt=new DataTransfer();dt.items.add(new File(["+json.dumps(data)+"],'supplies.md'));$('composer').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}))})()")
             assert js("document.querySelectorAll('.attachment-chip').length") == 5
             ch.send("检视材料")
+            wait(lambda:js("document.querySelector('.approval-card h3')?.textContent.includes('保存到此话题')"))
+            js("document.querySelector('.approval-card button').click()")
             wait(lambda:js("$('chat').textContent.includes('已核对四份材料')"))
             assert js("$('chat').textContent.includes('未提取到正文')")
             js("Array.from(document.querySelectorAll('.attachment-download')).find(b=>b.textContent.includes('修改稿')).click()")
@@ -190,7 +198,8 @@ def exercise(tmp, release=None):
             js("location.reload()")
             wait(lambda:js("document.querySelectorAll('.attachment-download').length===6"))
             js("$('settings').click();$('vision').checked=true;$('configForm').requestSubmit()")
-            wait(lambda:js("!$('config').open"))
+            wait(lambda:js("$('testResult').textContent.includes('已保存')"))
+            js("$('settingsBack').click()")
             ch.select_files([tmp/"pixel.png"])
             wait(lambda:js("$('pendingFiles').textContent.includes('pixel.png')"))
             ch.send("查看图片")
@@ -205,6 +214,22 @@ def exercise(tmp, release=None):
             js("$('new').click()")
             wait(lambda:js("state.turns.length===0"))
             assert js("api('download_attachment',{topic:active,id:"+str(ident)+"}).then(()=>false,e=>e.message.includes('此话题'))")
+            ch.send("生成话题文件")
+            wait(lambda:js("document.querySelector('.approval-card h3')?.textContent.includes('保存到此话题')"))
+            assert js("$('access').value==='read' && !document.querySelector('.attachment-download')")
+            js("[...document.querySelectorAll('.approval-card button')].find(b=>b.textContent==='拒绝').click()")
+            wait(lambda:js("state.turns[0].status==='done'"))
+            assert js("state.turns[0].attachments.length===0")
+            js("$('access').value='write'; $('access').dispatchEvent(new Event('change'))")
+            wait(lambda:js("state.topics.find(t=>t.id===active).access==='write'"))
+            js("location.reload()")
+            wait(lambda:js("document.querySelector('#access:not([hidden])')?.value==='write'"))
+            ch.send("生成话题文件")
+            wait(lambda:js("state.turns.length===2 && state.turns[1].status==='done'"))
+            assert js("state.topics.find(t=>t.id===active).root===null")
+            js("[...document.querySelectorAll('.attachment-download')].find(b=>b.textContent.includes('下载文件')).click()")
+            assert wait(lambda:(downloads/"notes.txt").read_bytes())==b"conversation file"
+            print("PASS standalone permission persists on reload; denied creation leaves no file; automatic creation downloads exact content")
             js("$('quit').click()")
             wait(lambda:not address.exists())
             print("PASS Chrome select/remove/drop, capability warning before send, four real text extractions, blank PDF notice, draft downloaded, originals unchanged, reload, multimodal wire payload, image follow-up, topic isolation.")

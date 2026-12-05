@@ -16,7 +16,7 @@
 
 .workspace-info { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-bottom: 1px solid #d6e0e4; }
 .workspace-info #root { border: 0; }
-#terminalStatus { flex-shrink: 0; font-size: 12px; color: #526b76; }
+#terminalStatus { min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: #526b76; }
 nav { width: clamp(212px, 21vw, 300px); }
 nav h2, #archiveSection summary { font-size: 12px; color: #b9cbd0; letter-spacing: .08em; }
 nav section { margin-bottom: 2px; }
@@ -71,13 +71,13 @@ nav section { margin-bottom: 2px; }
   flex: none;
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-rows: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 8px;
-  height: clamp(132px, 24dvh, 204px);
-  padding: 18px 16px 10px;
+  width: min(100%, 49.5rem);
+  margin-inline: auto;
+  gap: 4px;
+  padding: 10px 10px 6px;
   border: 1px solid #b6c8cf;
-  border-radius: 30px;
+  border-radius: 20px;
   background: white;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
@@ -85,8 +85,9 @@ nav section { margin-bottom: 2px; }
 #question {
   grid-column: 1 / -1;
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  field-sizing: content;
+  min-height: calc(1.5em + 6px);
+  max-height: min(9.5em, 25dvh);
   resize: none;
   padding: 3px 8px;
   border: 0;
@@ -94,7 +95,7 @@ nav section { margin-bottom: 2px; }
   background: transparent;
   color: inherit;
   caret-color: currentColor;
-  font-size: clamp(17px, 1.6vw, 22px);
+  font-size: 16px;
   line-height: 1.5;
 }
 #question::placeholder { color: #566b78; opacity: 1; }
@@ -105,8 +106,8 @@ nav section { margin-bottom: 2px; }
 #plus, #send {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 50%;
   color: #566b78;
@@ -128,8 +129,7 @@ nav section { margin-bottom: 2px; }
   border-top: 2px solid currentColor; border-left: 2px solid currentColor;
   transform: rotate(45deg);
 }
-@media (max-width: 780px), (max-height: 540px) {
-  #composer { height: clamp(100px, 18dvh, 152px); padding: 12px 10px 8px; border-radius: 24px; gap: 4px; }
+@media (max-width: 780px), (pointer: coarse) {
   #plus, #send { width: 44px; height: 44px; }
 }
 .app-mentions { color: #253e48; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 5; padding: 5px; border: 1px solid #c9d3da; border-radius: 9px; background: white; max-height: min(30vh, 15rem); overflow-y: auto; box-shadow: 0 3px 15px #22343524; }

@@ -29,3 +29,4 @@ __pycache__/
 /.v3-acceptance/
 /frontend/node_modules/
 !/dist/Personalbot-v3-apps-Windows-x64.zip
+!/dist/Personalbot-chat-Windows-x64.zip

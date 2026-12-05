@@ -1,4 +1,4 @@
-"""Exercise the CLI Apps catalog with Chrome, genuine UI confirmations, and local Docker."""
+"""Exercise the CLI Apps catalog with Chrome, genuine UI confirmations, and Windows Sandbox."""
 import json
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import urllib.request
 
 from browser_flow import connect, wait
 from terminal_browser import test_ui as browser
-from terminal_docker import cleanup_test_volumes
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
@@ -90,10 +90,6 @@ def check(folder):
         with connect(target["webSocketDebuggerUrl"], proxy=None) as ws:
             page = Page(ws)
             page.until(f"typeof state!=='undefined' && state?.active==={tid}")
-            page.click("$('settings')")
-            page.click("$('terminal-detect')")
-            page.until("$('terminal-result').textContent.includes('检测通过')")
-            page.js("$('config').close()")
             page.click("$('extensionsOpen')")
             page.expected = (stored_root, "断网执行", "--help", "确认安装")
             page.click(control("安装应用"))
@@ -114,13 +110,10 @@ def check(folder):
             page.until("document.querySelector('.ext-message')?.textContent.includes('已从当前工作区卸载')")
             page.until(f"Boolean({control('安装应用')})")
             assert len(page.confirms) == 3
-            print("Chrome + Docker: install, enable, @composer draft, --help, update, uninstall passed.")
+            print("Chrome + Windows Sandbox: install, enable, @composer draft, --help, update, uninstall passed.")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="personalbot-cli-ui-", ignore_cleanup_errors=True) as tmp:
         os.environ["LOCALAPPDATA"] = str(Path(tmp) / "profile")
-        try:
-            check(Path(tmp))
-        finally:
-            cleanup_test_volumes(tmp)
+        check(Path(tmp))

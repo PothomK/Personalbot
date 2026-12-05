@@ -98,7 +98,7 @@ const AttachmentUI = (() => {
     if (!turn.attachments?.length) return;
     const list = element('div', '', 'attachment-links');
     for (const file of turn.attachments) {
-      const link = button((file.draft ? '下载修改稿 · ' : '下载副本 · ') + file.name,
+      const link = button((file.draft===2 ? '下载文件 · ' : file.draft ? '下载修改稿 · ' : '下载副本 · ') + file.name,
                           () => download(topic, file.id), 'attachment-download');
       list.append(link);
       if (file.note) list.append(element('small', file.note));

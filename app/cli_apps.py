@@ -1,4 +1,4 @@
-"""Install catalog apps in the selected workspace's Docker dependency volume."""
+"""Install catalog apps in the selected workspace's Windows Sandbox dependency directory."""
 import hashlib
 import json
 import os
@@ -26,7 +26,7 @@ PURPOSE = {"install": "在此工作区的隔离环境安装并验证应用", "up
 def context_key(root, image=None, identity=None):
     if not root:
         return None
-    image = terminal.config(root)["id"] if image is None else image
+    image = terminal.BACKEND if image is None else image
     if not image:
         return None
     identity = root_identity(root) if identity is None else identity
@@ -61,27 +61,25 @@ def command_for(app, action, slot, prefix):
     """Use alternating fixed slots. A failed upgrade never replaces the active program."""
     entry = app["command"]
     bundled = app["strategy"] == "bundled"
-    base = f"/deps/personalbot-cli-{prefix}"
+    base = rf"C:\deps\personalbot-cli-{prefix}"
     target = f"{base}-{slot}"
-    executable = entry if bundled else f"{target}/bin/{entry}"
-    verify = shlex.join(["/usr/bin/timeout", "-k", "2", "20", executable, "--help"])
+    pip = app["strategy"] == "pip"
+    executable = entry if bundled else target + (rf"\Scripts\{entry}.exe" if pip else rf"\{entry}.cmd")
+    verify = terminal.ps_command([executable, "--help"])
+    remove = "if (Test-Path -LiteralPath {0}) {{ Remove-Item -LiteralPath {0} -Recurse -Force }}"
     if action == "uninstall":
-        command = ":" if bundled else shlex.join(["/bin/rm", "-rf", "--", base+"-0", base+"-1"])
+        command = "exit 0" if bundled else "\n".join(remove.format(terminal.ps_arg(base+"-"+n)) for n in ("0","1"))
     elif action == "test" or bundled:
         command = verify
     else:
-        package = app["package"]
-        if app["strategy"] == "npm":
-            install = shlex.join(["npm", "install", "--global", "--prefix", target, "--", package])
-        elif app["strategy"] == "pip":
-            install = shlex.join(["python3", "-m", "venv", target]) + " && " + shlex.join(
-                [target+"/bin/python", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--", package])
+        setup = remove.format(terminal.ps_arg(target))
+        if pip:
+            install = terminal.pip_install(target, app["package"])
+        elif app["strategy"] == "npm":
+            install = terminal.ps_command(["npm.cmd", "install", "--global", "--prefix", target, "--", app["package"]])
         else:
             raise Notice("此应用的安装方式暂不支持。")
-        # Keep a generated slot name directly under /deps. Never follow a stale app symlink.
-        remove = shlex.join(["/bin/rm", "-rf", "--", target])
-        setup = f"{remove} && /bin/mkdir -m 700 -- {target} && {install} && {verify}"
-        command = shlex.join(["/usr/bin/timeout", "-k", "5", "300", "/bin/sh", "-c", setup])
+        command = "\n".join([setup, install, "if ($LASTEXITCODE) { exit $LASTEXITCODE }", verify])
     return command, executable, action in ("install", "update") and not bundled
 
 
@@ -107,10 +105,8 @@ def plan(a):
     with db() as c:
         root = extensions.workspace(c, a)
         scope = operations.Scope(topic(c, a["topic"]))
-        image = terminal.config(root)["id"]
+        image = terminal.BACKEND
         key = context_key(root, image, scope.identity)
-        if not key:
-            raise Notice("请先在「模型与偏好」的「隔离终端与工具链」检测本工作区的镜像。")
         item = check_state(extensions.load(c), key, name, action)
         entry = item["catalogEntry"] if item and action in ("test", "uninstall") else cli_catalog.entries(c).get(name)
         if not entry or not entry["supported"]:
@@ -124,7 +120,7 @@ def plan(a):
         command, executable, network = command_for(entry, action, slot, prefix)
         purpose = PURPOSE[action] + " · " + entry["title"]
         if entry["strategy"] == "bundled":
-            purpose = {"install": "检测并登记镜像中已有的程序", "update": "重新检测镜像中已有的程序",
+            purpose = {"install": "检测并登记沙盒中已有的程序", "update": "重新检测沙盒中已有的程序",
                        "uninstall": "移除此应用在本工作区的登记", "test": PURPOSE["test"]}[action] + " · " + entry["title"]
         pending = dict(scope=scope, key=key, image=image, entry=entry, action=action, command=command,
                        executable=executable, slot=slot, network=network, itemId=item and item["id"],
@@ -141,7 +137,7 @@ def plan(a):
 
 def recheck(c, p, data):
     p["scope"].check(c)
-    if terminal.config(p["scope"].root)["id"] != p["image"]:
+    if terminal.BACKEND != p["image"]:
         raise Notice("工作区工具链已改变，请重新预览。")
     item = check_state(data, p["key"], p["entry"]["name"], p["action"])
     if (item and item["id"]) != p["itemId"] or (item and item["revision"]) != p["revision"]:
@@ -174,7 +170,7 @@ def apply(a):
         if result["exit_code"] != 0:
             from webtools import redact_links
             detail = redact_links(result["output"][-1200:].strip())
-            raise Notice(f"应用操作失败（退出码 {result['exit_code']}）。请检查镜像中的程序和所需依赖。\n{detail}")
+            raise Notice(f"应用操作失败（退出码 {result['exit_code']}）。请检查沙盒中的程序和所需依赖。\n{detail}")
         entry, action = p["entry"], p["action"]
         with db() as c:
             c.execute("begin immediate")
