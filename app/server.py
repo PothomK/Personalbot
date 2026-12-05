@@ -51,6 +51,34 @@ def pick_workspace():
     finally:
         ole.CoUninitialize()
 
+def change_workspace(c, name, a):
+    root = a.get("root")
+    if not isinstance(root, str) or not root:
+        raise Notice("请选择工作区。")
+    members = c.execute("select id,archived from topics where root=? order by id", (root,)).fetchall()
+    if not members:
+        raise Notice("此工作区已移除。")
+    if name == "rename_workspace":
+        title = a.get("title")
+        if not isinstance(title, str) or not title.strip() or len(title.strip().splitlines()) != 1:
+            raise Notice("请输入非空的单行工作区名称。")
+        c.execute("insert or replace into workspace_names(root,title) values(?,?)", (root,title.strip()))
+        return True
+    if name == "archive_workspace":
+        members = [row for row in members if not row["archived"]]
+    ids = [row["id"] for row in members]
+    if not ids or ids != a.get("topics"):
+        raise Notice("工作区内的对话已变更，请刷新后重试。")
+    for tid in ids:
+        operations.check_idle(c,tid)
+        if c.execute("select 1 from turns where topic=? and status='running'",(tid,)).fetchone():
+            raise Notice("工作区内有正在运行的对话，请等回复结束后重试。")
+    for tid in ids:
+        next_id = archive_topic(c,tid,True) if name == "archive_workspace" else delete_topic(c,tid)
+    if name == "delete_workspace":
+        c.execute("delete from workspace_names where root=?", (root,))
+    return next_id
+
 def dispatch(name, a):
     tid = a.get("topic")
     if name.startswith("channel_"):
@@ -89,7 +117,7 @@ def dispatch(name, a):
         return provider.probe(cfg)
     with db() as c:
         c.execute("begin immediate")
-        if name in {"attach","move","access","chat","archive"} and "epoch" in a and topic(c,tid)["epoch"]!=a["epoch"]:
+        if name in {"attach","move","access","chat","archive","delete_topic"} and "epoch" in a and topic(c,tid)["epoch"]!=a["epoch"]:
             raise Notice("对话的工作区或权限已变化，请刷新后重试。")
         if name in {"move","archive","access","attach"}:
             operations.check_idle(c,tid)
@@ -100,7 +128,7 @@ def dispatch(name, a):
             c.execute("insert or replace into settings values('model',?)",(json.dumps(cfg),))
         elif name == "settings_section":
             section = a.get("section")
-            if section not in ("config","preferences","webToolsDialog","plugins","channelPanel","localPanel"):
+            if section not in ("config","preferences","archivedChats","webToolsDialog","plugins","channelPanel","localPanel"):
                 raise Notice("设置分类无效。")
             c.execute("insert or replace into settings values('settings_section',?)",(section,))
         elif name == "new":
@@ -108,6 +136,8 @@ def dispatch(name, a):
             return new_topic(c,root)
         elif name == "delete_topic":
             return delete_topic(c, tid)
+        elif name in {"rename_workspace","archive_workspace","delete_workspace"}:
+            return change_workspace(c,name,a)
         elif name == "rename_topic":
             return rename_topic(c,tid,a.get("title"),a.get("previous_title"))
         elif name == "move":

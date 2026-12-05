@@ -25,8 +25,8 @@
     <div id="addMenu" hidden><button type="button" id="addFile">添加文件</button><button type="button" id="chooseWorkspace">选择工作区</button></div></div>
     <div class="access-control">
       <select id="access" aria-label="当前对话工作区权限" aria-describedby="accessHint" hidden>
-        <option value="read" aria-description="仅查看工作区文件，编辑前需手动切换权限">请求批准</option>
-        <option value="write" aria-description="可直接编辑工作区文件，删除等操作需你批准">帮我批准</option>
+        <option value="read" aria-description="修改工作区文件前逐次确认">请求批准</option>
+        <option value="write" aria-description="普通文件改动自动应用，高风险操作单独确认">帮我批准</option>
       </select>
       <span id="accessHint" role="tooltip">更改权限</span>
     </div>
@@ -42,6 +42,7 @@
     <h2>通用</h2>
     <button id="settings" data-panel="config"><i aria-hidden="true">◇</i>模型连接</button>
     <button id="preferencesOpen" data-panel="preferences"><i aria-hidden="true">≡</i>全局偏好</button>
+    <button data-panel="archivedChats"><i aria-hidden="true">▤</i>已归档对话</button>
     <h2>工具与连接</h2>
     <button id="openWebTools" data-panel="webToolsDialog"><i aria-hidden="true">◎</i>网页工具</button>
     <button id="extensionsOpen" data-panel="plugins"><i aria-hidden="true">⊞</i>插件与技能</button>
@@ -68,6 +69,7 @@
         </form>
       </section>
       <section id="preferences" hidden><p>这些偏好对所有话题生效。</p><div id="prefs" class="settings-card"></div></section>
+      <section id="archivedChats" class="settings-card" aria-label="已归档对话列表" hidden></section>
       <section id="webToolsDialog" hidden></section>
       <section id="plugins" hidden><p>所有工作区共用配置。在对话中输入 @服务名 或 $技能名 即可调用。</p><div id="pluginCatalog"></div></section>
       <section id="channelPanel" class="settings-card" hidden>
@@ -95,7 +97,7 @@
 <dialog id="renameDialog" aria-labelledby="renameTitle">
   <h2 id="renameTitle">重命名对话</h2>
   <form id="renameForm">
-    <label for="renameInput">对话名称<input id="renameInput" type="text" required autofocus></label>
+    <label for="renameInput"><span id="renameLabel">对话名称</span><input id="renameInput" type="text" required autofocus></label>
     <div class="actions"><button type="button" data-close>取消</button><button type="submit" class="primary">保存</button></div>
   </form>
 </dialog>

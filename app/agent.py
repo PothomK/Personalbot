@@ -6,6 +6,7 @@ import operations
 import extensions
 import skills
 import webtools
+from file_policy import credential_material, credential_request, credential_path
 from project import Notice, listing, lines, search
 from provider import completion, tool
 from storage import db, prefs, settings, topic
@@ -42,7 +43,11 @@ def note(text):
 def history(tid, current, tools, tail):
     with db() as c:
         t = topic(c,tid)
+        permissions = ("每次工作区变更由应用展示差异并请求批准。" if t["access"]=="read"
+                       else "普通工作区变更可直接执行，高风险操作由应用另行审批。")
         system = {"role":"system","content":SYSTEM + "\n本轮工作区：" + ("已关联，根目录为 ." if t["root"] else "未关联") +
+                  ("\n"+permissions if t["root"] else "") +
+                  "\n工作区权限由应用决定，不要创建探测文件或用临时终端推断写入权限。直接使用文件工具。根据实际写回结果报告哪些文件已修改。"
                   "\n旧工作区的引用只能作为历史资料，不得按当前目录中的同名文件解释。\n用户保存的全局偏好：" + dump([p["text"] for p in prefs(c)])}
         rows = list(c.execute("""select id,question,answer,exchange,source_root from turns where topic=? and id>? and id<?
                                 and status='done' and (origin != 'local' or substr(question,1,1) != '!') order by id""",(tid,t["through_id"],current)))
@@ -95,7 +100,6 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
             cfg = settings(c)
             content, attachment_tools = attachments.context(c,tid,turn,webtools.redact_links(question),cfg)
             has_files = bool(attachments.metadata(c,tid,turn))
-            access = topic(c,tid)["access"]
         preference = None if has_files else note(question)
         if preference:
             with db() as c:
@@ -103,7 +107,7 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
                 c.execute("update turns set answer=?,status='done' where id=?",("已保存全局偏好："+preference,turn))
             return
         tools = (list(TOOLS) if root else []) + [operations.SHELL]
-        if root and access=="write":
+        if root:
             tools.append(operations.EDIT)
         if not root:
             tools.append(attachments.CREATE_FILE)
@@ -155,7 +159,6 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
                          "function":{"name":"web_read","arguments":dump({"url":url})}}]}
             exchange.extend([link_call,{"role":"tool","tool_call_id":"selected_page","content":dump(result)}])
             tail.extend(exchange)
-        modified = set()
         for _ in range(16):
             with db() as c:
                 scope.check(c)
@@ -208,7 +211,7 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
                     if name=="edit_files":
                         if sum(v["function"]["name"]==name for v in calls)>1:
                             raise Notice("请将本批所有文件变更集中到同一个 edit_files 请求。")
-                        result = operations.edit(scope,args,event,save_events,modified)
+                        result = operations.edit(scope,args,event,save_events)
                     elif name=="run_terminal":
                         if selected_skills:
                             mount = {n+"/"+k:v for n, _, files in skills.invocations(scope, question) for k,v in files.items()
@@ -237,8 +240,16 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
                         result = attachments.execute(tid,turn,name,args)
                     else:
                         event["path"] = str(args.get("path","."))[:260]
+                        sensitive_search = name == "search_text" and credential_request(str(args.get("query","")))
+                        sensitive = credential_path(str(args.get("path","."))) or sensitive_search
+                        if sensitive:
+                            operations.approval(scope,event,save_events,"risk",command=event["path"],
+                                                purpose="此操作会访问敏感路径或查找凭据，结果可能发送给当前模型。")
                         with scope.guard():
                             result = RUNNERS[name](root,**args)
+                        if not sensitive and name in ("search_text","read_file") and credential_material(dump(result)):
+                            operations.approval(scope,event,save_events,"risk",command=event["path"],
+                                                purpose="文件结果可能含有凭据，是否允许将本次结果发送给当前模型？")
                     if size(result)>min(12000,20000//len(calls)):
                         raise Notice("工具结果过大，请缩小路径、查询或读取行数后重试。")
                     if name=="read_file":
@@ -250,6 +261,11 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
                 except (Notice,OSError,TypeError,ValueError,KeyError,AttributeError) as exc:
                     result = {"error":str(exc) if isinstance(exc,Notice) else "文件不可用或工具参数无效。"}
                     event.update(status="error",detail=result["error"])
+                    if isinstance(exc,operations.ApprovalDenied):
+                        save_events()
+                        with db() as c:
+                            c.execute("update turns set status='done',answer=? where id=?",(str(exc),turn))
+                        return
                 save_events()
                 reply = {"role":"tool","tool_call_id":call["id"],"content":dump(result)}
                 tail.append(reply)

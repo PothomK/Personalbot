@@ -51,6 +51,7 @@ def initialize():
             evidence TEXT DEFAULT '[]',status TEXT NOT NULL,detail TEXT DEFAULT '');
         CREATE INDEX IF NOT EXISTS turns_topic ON turns(topic,id);
         CREATE TABLE IF NOT EXISTS prefs(id INTEGER PRIMARY KEY,text TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS workspace_names(root TEXT PRIMARY KEY,title TEXT NOT NULL);
         """)
         import channels
         c.executescript(channels.schema)
@@ -208,5 +209,6 @@ def state(tid=None):
             v["attachments"] = attachments.metadata(c,tid,v["id"])
             turns.append(v)
         section = c.execute("select value from settings where name='settings_section'").fetchone()
-        return dict(settings_section=section[0] if section else "config",channels_active=bool(c.execute("select 1 from channel_accounts where enabled=1").fetchone()),topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
+        names = dict(c.execute("select root,title from workspace_names"))
+        return dict(workspace_names=names,settings_section=section[0] if section else "config",channels_active=bool(c.execute("select 1 from channel_accounts where enabled=1").fetchone()),topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
 

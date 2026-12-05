@@ -18,9 +18,11 @@ window.operations = (() => {
   function approvalCard(card, topic) {
     if (cards.has(card.id)) return cards.get(card.id);
     const box = element('section', '', 'approval-card');
-    const title = {chat_files:'允许将文件保存到此话题？', edit:'批准后修改工作区文件', writeback:'选择要写回工作区的文件', network:'允许本次终端命令联网', public_query:'允许发送以下内容到网页服务', mcp:'允许本次 MCP 工具调用'};
-    box.append(element('h3', title[card.kind]), element('p', card.root, 'approval-path'));
-    if (card.command) box.append(element('pre', card.command), element('p', card.purpose));
+    const title = {chat_files:'允许将文件保存到此话题？', edit:'允许修改工作区文件？', writeback:'选择要写回工作区的文件', network:'允许本次终端命令联网？', risk:'允许本次敏感操作？', public_query:'允许发送以下内容到网页服务？', mcp:'允许本次 MCP 工具调用？'};
+    const single=card.kind==='edit' && card.changes.length===1 ? card.changes[0] : null;
+    box.append(element('h3', single ? '允许'+single.action+' '+single.path+'？' : title[card.kind]), element('p', card.root, 'approval-path'));
+    if (card.purpose) box.append(element('p', card.purpose));
+    if (card.command) box.append(element('pre', card.command));
     if (card.kind === 'network') box.append(element('p', '仅限这次命令及其子进程。下一次命令默认断网。'));
     const selections = [];
     for (const change of card.changes) {
@@ -56,27 +58,65 @@ window.operations = (() => {
     return box;
   }
 
-  function render(ev,turn,chat) {
+  function render(ev,turn,chat,compact=false,history=false) {
     const row = element('div', '', 'tool operation');
     row.append(element('span', [labels[ev.status] || ev.status,names[ev.tool] || ev.tool,ev.path,ev.detail].filter(Boolean).join(' · ')));
-    if (ev.command) row.append(element('pre',ev.command));
+    if (!compact && ev.command) row.append(element('pre',ev.command));
     if (ev.mcp_source) {
       const trace = document.createElement('details');
       trace.append(element('summary','MCP 来源与返回内容'),element('p',ev.mcp_source));
       if (ev.mcp_result) trace.append(element('pre',ev.mcp_result));
       row.append(trace);
     }
-    if (ev.exit_code !== undefined) row.append(element('p','退出代码 '+ev.exit_code));
-    if (ev.output !== undefined) row.append(element('pre',ev.output || '（无输出）'));
-    if (window.terminalControls && (ev.tool==='run_terminal' || ev.run_id || ev.artifact_id)) window.terminalControls(row,ev,turn);
+    if (!compact && ev.exit_code !== undefined) row.append(element('p','退出代码 '+ev.exit_code));
+    if (!compact && ev.output !== undefined) {
+      const output = element('pre',ev.output || '（无输出）');
+      if (ev.direct && (ev.output.length>1000 || ev.output.split('\n').length>12)) {
+        const details=element('details','');
+        details.append(element('summary','查看完整输出'),output);
+        row.append(details);
+      } else row.append(output);
+    }
+    if (history && ev.artifact_id && !ev.deliverables?.length && turn.source_root) window.terminalDownload(row,ev,turn);
+    if (history && ev.workspace) row.append(element('small',ev.workspace+' · '+(ev.network?'本次允许联网':'断网')+
+      (ev.ended && ev.started ? ' · '+Math.max(0,Math.round(ev.ended-ev.started))+' 秒' : '')));
+    if (!history && window.terminalControls && (ev.tool==='run_terminal' || ev.run_id || ev.artifact_id)) window.terminalControls(row,ev,turn,compact);
     if (ev.changes?.length) {
       const details = document.createElement('details');
       details.append(element('summary','查看 '+ev.changes.length+' 项文件差异'));
       details.append(...ev.changes.map(c=>changeView(c)));
       row.append(details);
     }
-    if (ev.card && turn.status==='running') row.append(approvalCard(ev.card, turn.topic));
+    if (ev.card && turn.status==='running' && (compact || ev.direct)) row.append(approvalCard(ev.card, turn.topic));
     chat.append(row);
   }
-  return {render};
+  function activity(events,turn,box,view) {
+    const files = new Set(events.filter(ev=>ev.tool==='read_file' && ev.status==='done').map(ev=>ev.path));
+    const current = events.findLast(ev=>ev.status==='running');
+    const label = current && turn.status==='running' ? '正在处理 · '+(current.purpose || current.path || names[current.tool] || current.tool)
+      : files.size ? '已查看 '+files.size+' 个文件 · 执行详情' : '查看执行详情';
+    const details=element('details','','agent-activity');
+    details.open=!!view.activityOpen;
+    details.addEventListener('toggle',()=>{if(details.isConnected) view.activityOpen=details.open;});
+    details.append(element('summary',label+'（'+events.length+' 步）'));
+    for(const ev of events) render(ev,turn,details,false,true);
+    box.append(details);
+  }
+  function fileResult(ev,box) {
+    if (!ev.changes?.length || ev.status!=='done') return;
+    const changes=ev.changes;
+    const first=changes[0];
+    const summary=changes.length===1 ? '已'+first.action+' '+first.path : '已变更 '+changes.length+' 个文件';
+    const details=element('details','','operation file-result');
+    const lines=changes.flatMap(change=>(change.diff || '').split('\n'));
+    const added=lines.filter(line=>line.startsWith('+') && !line.startsWith('+++ ')).length;
+    const removed=lines.filter(line=>line.startsWith('-') && !line.startsWith('--- ')).length;
+    const counts=added || removed ? '　+'+added+' −'+removed : '';
+    details.append(element('summary',summary+counts+' · 查看差异'),...changes.map(c=>changeView(c)));
+    box.append(details);
+  }
+  function failure(ev) {
+    return [ev.path || names[ev.tool] || ev.tool, ev.detail || '命令退出代码 '+ev.exit_code].join(' · ');
+  }
+  return {render,activity,fileResult,failure};
 })();

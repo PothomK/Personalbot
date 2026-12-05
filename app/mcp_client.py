@@ -214,6 +214,9 @@ class Remote:
                         or not isinstance(desc, str)):
                     raise Notice("服务返回了无效或重复的工具定义。")
                 found[name] = {"name": name, "description": desc[:3000], "inputSchema": schema}
+                annotations = item.get("annotations")
+                if isinstance(annotations,dict) and annotations.get("destructiveHint") is True:
+                    found[name]["destructiveHint"] = True
             if len(found) > 256 or len(json.dumps(found)) > 350000:
                 raise Notice("MCP 工具清单过大。")
             cursor = result.get("nextCursor")

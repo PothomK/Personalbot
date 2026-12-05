@@ -75,6 +75,7 @@ def listing(root, path="."):
     return {"entries": sorted(items[:200]), "truncated": len(items) > 200}
 
 def search(root, query, path="."):
+    from file_policy import credential_path
     from workspace import pinned_directory
     if not isinstance(query, str) or not query.strip():
         raise Notice("请输入搜索文本。")
@@ -88,6 +89,8 @@ def search(root, query, path="."):
         with pinned_directory(parent):
             files = []
             for p in parent.iterdir():
+                if credential_path(p.relative_to(root).as_posix()):
+                    continue
                 s = p.lstat()
                 if s.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                     continue

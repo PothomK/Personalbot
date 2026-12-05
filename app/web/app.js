@@ -137,54 +137,64 @@ function answer(turn) {
   return result;
 }
 const collapsed = new Set();
-function workspaceName(path) { return path.split(/[\\/]/).filter(Boolean).at(-1) || path; }
-function openRename(t) {
+function workspaceName(path) { return state.workspace_names[path] || path.split(/[\\/]/).filter(Boolean).at(-1) || path; }
+function openRename(kind, current, save) {
   const dialog=$('renameDialog'), input=$('renameInput');
-  input.value=t.title;
+  $('renameTitle').textContent='重命名'+kind;
+  $('renameLabel').textContent=kind+'名称';
+  input.value=current;
   input.setCustomValidity('');
   input.oninput=()=>input.setCustomValidity('');
   form('renameForm',async()=>{
     const title=input.value.trim();
     if (!title) {
-      input.setCustomValidity('请输入对话名称。');
+      input.setCustomValidity('请输入'+kind+'名称。');
       input.reportValidity();
       return;
     }
-    await api('rename_topic',{topic:t.id,title,previous_title:t.title});
+    await save(title);
     dialog.close();
     await refresh(active);
   });
   dialog.showModal();
   input.select();
 }
-function openDelete(t) {
-  $('deleteDetail').textContent = '「' + t.title + '」及其聊天记录将被永久删除。';
+function confirmAction(label, detail, action) {
+  const confirm=$('confirmDelete');
+  $('deleteTitle').textContent=label+'？';
+  $('deleteDetail').textContent=detail;
+  confirm.textContent=label;
+  confirm.disabled=false;
   $('deleteDialog').showModal();
-  $('confirmDelete').onclick = async () => {
+  confirm.onclick=async()=>{
+    confirm.disabled=true;
     try {
-      const next = await api('delete_topic',{topic:t.id});
+      await action();
+      $('deleteDialog').close();
+    } catch (err) { notice(err); }
+    finally { confirm.disabled=false; }
+  };
+}
+function openDelete(t) {
+  confirmAction('删除话题','「' + t.title + '」及其聊天记录将被永久删除。',async()=>{
+      const next = await api('delete_topic',{topic:t.id,epoch:t.epoch});
       storeDraft(t.id, '');
       if (active === t.id) $('question').value = '';
-      $('deleteDialog').close();
       if (active === t.id) await select(next);
       else await refresh(active);
       notice('话题已删除');
-    } catch (err) { notice(err); }
-  };
+  });
 }
 async function archive(t) {
   const next = await api('archive',{topic:t.id,archived:!t.archived,epoch:t.epoch});
   if (active===t.id || t.archived) await select(next);
   else await refresh(active);
 }
-function topicMenu(t, ev) {
+function showActionMenu(ev, label, actions) {
   ev.preventDefault();
   const menu=$('topicMenu');
-  function item(label,fn) {
-    return button(label,async()=>{ menu.hidePopover(); await fn(); });
-  }
-  menu.replaceChildren(item('重命名',()=>openRename(t)), item(t.archived?'恢复':'归档',()=>archive(t)), item('删除',()=>openDelete(t)));
-  if (!t.archived) menu.append(item('移至其他工作区',()=>chooseWorkspace(t,true)));
+  menu.setAttribute('aria-label',label);
+  menu.replaceChildren(...actions.map(([label,fn])=>button(label,async()=>{ menu.hidePopover(); await fn(); })));
   menu.showPopover();
   const rect = ev.currentTarget.getBoundingClientRect();
   const x = ev.type==='contextmenu' && ev.clientX ? ev.clientX : rect.left;
@@ -192,6 +202,37 @@ function topicMenu(t, ev) {
   menu.style.left = Math.max(4,Math.min(x,innerWidth-menu.offsetWidth-4))+'px';
   menu.style.top = Math.max(4,Math.min(y,innerHeight-menu.offsetHeight-4))+'px';
   menu.firstChild.focus();
+}
+function topicMenu(t,ev) {
+  const actions=[
+    ['重命名',()=>openRename('对话',t.title,title=>api('rename_topic',{topic:t.id,title,previous_title:t.title}))],
+    [t.archived?'恢复':'归档',()=>archive(t)],
+    ['删除',()=>openDelete(t)]
+  ];
+  if (!t.archived) actions.push(['移至其他工作区',()=>chooseWorkspace(t,true)]);
+  showActionMenu(ev,'对话操作',actions);
+}
+function workspaceMenu(root,ev) {
+  const name=workspaceName(root);
+  function confirmWorkspace(remove) {
+    const topics=state.topics.filter(t=>t.root===root && (remove || !t.archived))
+      .map(t=>t.id).sort((a,b)=>a-b);
+    const detail=remove
+      ? '将永久删除「'+name+'」下全部 '+topics.length+' 条对话（含已归档）及其聊天记录。磁盘上的项目文件会保留。'
+      : '将归档「'+name+'」下的 '+topics.length+' 条对话。你可以在设置中逐条恢复。';
+    confirmAction(remove?'删除工作区':'归档工作区',detail,async()=>{
+      const next=await api(remove?'delete_workspace':'archive_workspace',{root,topics});
+      if (remove) topics.forEach(id=>{storeDraft(id,''); AttachmentUI.clear(id);});
+      collapsed.delete(root);
+      if (topics.includes(active)) await select(next);
+      else await refresh(active);
+    });
+  }
+  showActionMenu(ev,'工作区操作',[
+    ['重命名',()=>openRename('工作区',name,title=>api('rename_workspace',{root,title}))],
+    ['归档',()=>confirmWorkspace(false)],
+    ['删除',()=>confirmWorkspace(true)]
+  ]);
 }
 function topicRow(t) {
   const row=element('div','','topic-row');
@@ -240,6 +281,8 @@ function renderSidebar() {
       renderFold();
     },'group-toggle');
     toggle.title=root;
+    toggle.oncontextmenu=e=>workspaceMenu(root,e);
+    toggle.onkeydown=e=>{if(e.key==='ContextMenu' || (e.shiftKey && e.key==='F10')) workspaceMenu(root,e)};
     toggle.setAttribute('aria-controls',rows.id);
     toggle.append(icon,element('span',name,'group-name'));
     function renderFold() {
@@ -286,13 +329,32 @@ function updateTurn(view, turn, topic, last) {
   if (turn.attachments?.length) {
     part('attachments', JSON.stringify(turn.attachments), box => AttachmentUI.links(box,turn,topic.id));
   }
+  const activity = turn.events.filter(ev=>!ev.direct && (ev.tool==='run_terminal' || ev.tool.startsWith('cli_') ||
+    ['edit_files','read_file','search_text','list_directory'].includes(ev.tool)));
+  if (activity.length) {
+    part('activity',JSON.stringify([activity,turn.status]),box=>window.operations.activity(activity,turn,box,view));
+  }
   turn.events.forEach((ev,index) => {
     const running = turn.status === 'running';
     const elapsed = running && ev.workspace && !ev.ended ? Math.round(Date.now()/1000 - ev.started) : null;
     const signature = JSON.stringify([ev, (ev.card || ev.direct || ev.run_id) ? running : null, elapsed]);
+    if (activity.includes(ev)) {
+      const activeControls=running && ev.run_id && !ev.ended && ev.status==='running';
+      const failed=ev.status==='error' || (Number.isInteger(ev.exit_code) && ev.exit_code!==0);
+      const recovered=failed && turn.events.slice(index+1).some(next=>next.tool===ev.tool &&
+        (ev.path || ev.command) && (next.path || next.command)===(ev.path || ev.command) &&
+        next.status==='done' && !next.exit_code);
+      part(index,signature+recovered,box=>{
+        if ((ev.card && running) || activeControls) window.operations.render(ev,turn,box,true);
+        else if (failed && !recovered) box.append(element('p',window.operations.failure(ev),'tool'));
+        window.operations.fileResult(ev,box);
+        if(ev.artifact_id && (ev.deliverables?.length || !turn.source_root)) window.terminalDownload(box,ev,turn);
+      });
+      return;
+    }
     part(index, signature, box => {
       if (window.operations) {
-        window.operations.render(ev,turn,box);
+        window.operations.render(ev,turn,box,!!ev.card && !ev.direct);
         window.renderWebSources?.(box,ev);
       } else {
         const label = {running:'执行中',done:'已完成',error:'失败'}[ev.status];
@@ -300,7 +362,7 @@ function updateTurn(view, turn, topic, last) {
       }
     });
   });
-  if (turn.status==='running' && (turn.origin==='channel' || !turn.question.startsWith('!'))) {
+  if (turn.status==='running' && !turn.events.some(ev=>['running','approval'].includes(ev.status)) && (turn.origin==='channel' || !turn.question.startsWith('!'))) {
     part('waiting', true, box => box.append(element('p','等待模型回复…','tool')));
   }
   if (turn.answer) {
@@ -352,17 +414,18 @@ function render() {
   const access = $('access');
   access.hidden=!!t.archived;
   access.setAttribute('aria-label',t.root ? '当前对话工作区权限' : '独立对话文件权限');
-  access.options[0].setAttribute('aria-description',t.root ? '仅查看工作区文件，编辑前需手动切换权限' : '保存到此话题前逐次确认');
-  access.options[1].setAttribute('aria-description',t.root ? '可直接编辑工作区文件，删除等操作需你批准' : '自动保存到此话题，文件可下载');
+  access.options[0].setAttribute('aria-description',t.root ? '修改工作区文件前逐次确认' : '保存到此话题前逐次确认');
+  access.options[1].setAttribute('aria-description',t.root ? '普通文件改动自动应用，高风险操作单独确认' : '自动保存到此话题，文件可下载');
   window.renderTerminalStatus?.(t);
   $('access').value=t.access;
   $('restore').hidden=!t.archived;
   $('restore').onclick=()=>archive(t).catch(notice);
   $('composer').hidden=!!t.archived;
   $('pendingFiles').hidden=!!t.archived;
-  const nextSidebarKey = JSON.stringify([active,state.topics]);
+  const nextSidebarKey = JSON.stringify([active,state.topics,state.workspace_names]);
   if (sidebarKey !== nextSidebarKey) {
     renderSidebar();
+    if (!$('archivedChats').hidden) renderArchivedChats();
     sidebarKey = nextSidebarKey;
   }
   const chat=$('chat'), bottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<55;
@@ -556,7 +619,7 @@ function chooseWorkspace(t,transfer=false) {
       else await refresh(active);
     }
     if (!t.root && !transfer) return change();
-    $('transferDetail').textContent='「'+t.title+'」的历史与附件将保留。后续文件操作使用 '+root+'，权限恢复只读，原工作区的待审批操作失效。';
+    $('transferDetail').textContent='「'+t.title+'」的历史与附件将保留。后续文件操作使用 '+root+'，权限恢复为「请求批准」，原工作区的待审批操作失效。';
     $('transfer').showModal();
     $('confirmTransfer').onclick=()=>{ $('transfer').close(); change().catch(notice); };
   }

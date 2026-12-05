@@ -29,7 +29,7 @@ def verify(folder, mode):
         with storage.db() as c:
             tids.append(storage.new_topic(c, roots[-1]))
     if mode == "local":
-        terminal.state.update(state="passed", id="fixture")
+        terminal.state.update(state="passed", id=terminal.BACKEND)
     else:
         terminal.qualify()
         terminal.require_ready()
@@ -112,11 +112,37 @@ def verify(folder, mode):
             assert not api("state")["items"][0]["enabled"] and not extensions.tools(scope, "")
             assert api("state", tids[1])["items"][0]["checked"]
             api("test", id=custom)
-            terminal.state["id"] = "other"
-            assert not api("state")["items"][0]["checked"] and not extensions.tools(scope, "")
-            fails(lambda: api("enable", id=custom, enabled=True))
-            api("test", id=custom)
-            assert api("state")["items"][0]["enabled"]
+            alias = extensions.requested_cli(scope, "@python verify")
+            def invoke_custom():
+                return extensions.execute(scope, alias, dict(args=["--help"], purpose="检测 CLI"), {}, lambda: None)
+
+            # Restart keeps the CLI registration. First use must qualify the current sandbox.
+            with patch.dict(terminal.state, state="unchecked", id=""), \
+                    patch.object(terminal, "probe", side_effect=Notice("测试复检失败")) as probe, \
+                    patch.object(terminal, "run") as guest:
+                assert api("state")["items"][0]["enabled"]
+                try:
+                    invoke_custom()
+                except Notice as exc:
+                    assert "测试复检失败" in str(exc), exc
+                else:
+                    raise AssertionError("CLI ran after sandbox qualification failed")
+                probe.assert_called_once()
+                guest.assert_not_called()
+
+            # A different backend cannot reuse this workspace's verification receipt.
+            with patch.object(terminal, "BACKEND", "fixture-next-backend"), \
+                    patch.dict(terminal.state, state="passed", id="fixture-next-backend"):
+                item = api("state")["items"][0]
+                assert not item["checked"] and not item["enabled"]
+                assert not extensions.tools(scope, "")
+                fails(lambda: api("enable", id=custom, enabled=True))
+                with patch.object(terminal, "run") as guest:
+                    fails(invoke_custom)
+                    guest.assert_not_called()
+                api("test", id=custom)
+                assert api("state")["items"][0]["enabled"]
+                assert invoke_custom()["exit_code"] == 0
     else:
         lifecycle("python")
         if mode == "vm-online":

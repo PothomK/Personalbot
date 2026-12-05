@@ -12,6 +12,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import terminal
+from file_policy import change_risk, command_risks, credential_path, lost_paths
 from project import Notice
 from storage import db, topic
 from workspace import Change, commit, pinned_directory, prepare, relative, root_identity, snapshot_file
@@ -24,7 +25,8 @@ EDIT = {"type":"function","function":{"name":"edit_files","description":
 SHELL = {"type":"function","function":{"name":"run_terminal","description":
     "Run a command once in an isolated Windows PowerShell workspace, offline by default. Request network only if necessary. Explain purpose.",
     "parameters":{"type":"object","properties":{"command":{"type":"string"},"purpose":{"type":"string"},
-    "network":{"type":"boolean"}},"required":["command","purpose"],"additionalProperties":False}}}
+    "network":{"type":"boolean"},"outputs":{"type":"array","items":{"type":"string"},
+    "description":"Relative names of changed files explicitly requested as downloads. Omit for routine project work."}},"required":["command","purpose"],"additionalProperties":False}}}
 
 pending = {}
 lock = threading.Lock()
@@ -35,13 +37,14 @@ class Scope:
     def __init__(self, row):
         self.tid, self.root, self.epoch = row["id"], row["root"], row["epoch"]
         self.identity = root_identity(self.root) if self.root else None
+        self.losses = set()
 
     def check(self, c, write=False):
         row = topic(c, self.tid)
         if row["root"] != self.root or row["epoch"] != self.epoch or row["archived"]:
             raise Notice("话题的工作区或权限已变化，本次工具操作已停止。")
-        if write and row["access"] != "write":
-            raise Notice("当前工作区为只读。")
+        if write and not self.root:
+            raise Notice("当前话题尚未关联项目。")
         if self.root and self.identity != root_identity(self.root):
             raise Notice("工作区目录已更换，请重新选择。")
 
@@ -50,7 +53,10 @@ class Scope:
         with db() as c, pinned_directory(self.root) if self.root else nullcontext():
             c.execute("begin immediate")
             self.check(c, write)
-            yield
+            yield topic(c, self.tid)["access"]
+
+class ApprovalDenied(Notice):
+    pass
 
 def decide(tid, token, allow, paths):
     if type(allow) is not bool or not isinstance(paths,list) or any(not isinstance(p,str) for p in paths):
@@ -83,34 +89,33 @@ def approval(scope, event, save, kind, changes=(), **details):
             pass
         selected = entry["decision"]
         if selected is None:
-            raise Notice("用户已拒绝本次操作。")
+            raise ApprovalDenied("用户已拒绝本次操作。")
         return selected
     finally:
         with lock:
             pending.pop(token, None)
         event.pop("card",None)
 
-def edit(scope, args, event, save, modified):
+def edit(scope, args, event, save):
     ops = args["operations"]
     for attempt in range(3):
-        with scope.guard(write=True):
-            changes, dangerous = prepare(scope.root, ops)
-            existing = {v.path.casefold() for v in changes if v.before is not None}
-            dangerous |= bool(existing and modified and existing - modified)
-        if dangerous:
-            approval(scope,event,save,"edit",changes)
+        with scope.guard(write=True) as access:
+            changes = prepare(scope.root, ops)
+            risk = change_risk(changes,scope.losses)
+        if changes and (access == "read" or risk or attempt):
+            approval(scope,event,save,"edit",changes,purpose=risk or event.get("detail", "请核对即将写入的文件变更。"))
         if changes:
             event.update(status="running",effect=True)
             save()
         with scope.guard(write=True):
             try:
                 commit(scope.root, changes)
+                scope.losses.update(lost_paths(changes))
                 break
             except Notice as exc:
                 if attempt==2 or "重新生成差异" not in str(exc):
                     raise
                 event["detail"] = "文件已变化，请核对重新生成的差异。"
-    modified.update(existing)
     event.update(changes=[ch.preview() for ch in changes],effect=bool(changes))
     return {"changed":[ch.path for ch in changes]}
 
@@ -130,6 +135,8 @@ def snapshot(root, destination=None):
                 if mode.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                     continue
                 rel = relative(p.relative_to(root).as_posix())
+                if destination is not None and credential_path(rel):
+                    continue
                 if stat.S_ISDIR(mode.st_mode):
                     if destination:
                         (destination/rel).mkdir()
@@ -149,13 +156,20 @@ def snapshot(root, destination=None):
 
 def writeback(scope,event,save,changes):
     for attempt in range(3):
-        chosen = approval(scope,event,save,"writeback",changes)
-        selected = [ch for ch in changes if ch.path in chosen]
+        with scope.guard(write=True) as access:
+            risk = change_risk(changes,scope.losses)
+            if event.get("exit_code"):
+                risk = risk or "命令未正常完成，请核对部分变更。"
+        selected = changes
+        if access == "read" or risk or attempt:
+            chosen = approval(scope,event,save,"writeback",changes,purpose=risk or event.get("detail","请选择要应用到真实工作区的变更。"))
+            selected = [ch for ch in changes if ch.path in chosen]
         event.update(status="running")
         save()
         with scope.guard(write=True):
             try:
                 commit(scope.root,selected)
+                scope.losses.update(lost_paths(selected))
                 event["changes"] = [ch.preview() for ch in selected]
                 return [ch.path for ch in selected]
             except Notice as exc:
@@ -234,7 +248,14 @@ def terminal_api(name, args):
                                 where t.topic=? and a.id=?""",(tid,args.get("id"))).fetchone()
             if not blob:
                 raise Notice("找不到本次任务的产物。")
-            return base64.b64encode(blob[0]).decode("ascii")
+            payload = blob[0]
+            if args.get("path") is not None:
+                path = relative(args["path"])
+                with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                    if path not in archive.namelist():
+                        raise Notice("此产物中没有所选文件。")
+                    payload = archive.read(path)
+            return base64.b64encode(payload).decode("ascii")
         if args.get("epoch") != row["epoch"] or row["archived"]:
             raise Notice("话题或权限已变化，请刷新。")
     with terminal.guard:
@@ -264,13 +285,21 @@ def shell(scope, args, event, save, *, skill_files=None):
 
 def _shell(scope, args, event, save, skill_files):
     command, purpose, network = args["command"], args["purpose"], args.get("network",False)
+    outputs = args.get("outputs", [])
+    if not isinstance(outputs,list) or len(outputs)>32:
+        raise Notice("下载产物清单无效。")
+    requested = {relative(name) for name in outputs}
     if (not isinstance(command,str) or not command.strip() or len(command)>8192 or
         not isinstance(purpose,str) or not purpose.strip() or len(purpose)>1000 or type(network) is not bool):
         raise Notice("终端需要有效的命令、用途和联网方式。")
     terminal.require_available()
     event.update(command=command, purpose=purpose, network=network)
-    if network:
-        approval(scope,event,save,"network",command=command,purpose=purpose)
+    risks = command_risks(command)
+    if network or risks:
+        reasons = [purpose, *risks]
+        if network and scope.root:
+            reasons.append("命令及其子进程可能将项目副本中的源码或日志发送到外部服务。")
+        approval(scope,event,save,"network" if network else "risk",command=command,purpose="；".join(reasons))
     with tempfile.TemporaryDirectory(prefix="personalbot-run-") as tmp:
         dest = Path(tmp)
         if scope.root and dest.is_relative_to(Path(scope.root)):
@@ -314,16 +343,18 @@ def _shell(scope, args, event, save, skill_files):
             changes.append(Change(name,data,version,updated))
     written = []
     if changes:
-        approve_chat_files(scope,changes,event,save)
-        event["artifact_id"] = save_artifacts(scope,changes)
-        with db() as c:
-            scope.check(c)
-            writable = topic(c,scope.tid)["access"]=="write"
-        if scope.root and writable:
+        if scope.root:
             written = writeback(scope,event,save,changes)
-        elif not scope.root:
-            event["detail"] = "本次产物已保存到此话题，可下载。"
+            event["detail"] = "已写回工作区" if written else "未写回工作区"
+            artifacts = [ch for ch in changes if ch.path in requested and ch.path in written and ch.after is not None]
         else:
-            event["detail"] = "只读话题的临时改动已丢弃。"
-    return dict(output=event["output"][:6000],exit_code=result["exit_code"],written=written)
+            artifacts = [ch for ch in changes if ch.after is not None and (ch.path in requested or event.get("direct"))]
+            if artifacts:
+                approve_chat_files(scope,artifacts,event,save)
+        if artifacts:
+            event["artifact_id"] = save_artifacts(scope,artifacts)
+            event["deliverables"] = [ch.path for ch in artifacts]
+            if not scope.root:
+                event["detail"] = "本次产物已保存到此话题，可下载。"
+    return dict(output=event["output"][:6000],exit_code=result["exit_code"],written=written,downloads=event.get("deliverables",[]))
 

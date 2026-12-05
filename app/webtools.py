@@ -16,6 +16,7 @@ import operations
 import provider
 import public_http
 from project import Notice
+from file_policy import external_risk
 from storage import db
 
 ACTIONS = {"web_config", "web_save", "web_test_search", "web_test_read"}
@@ -279,6 +280,8 @@ def _local_context(c, scope, question, events):
 
 
 def _needs_approval(name, value, question, events, local_context=True):
+    if external_risk(unquote(value)) or (name == "web_read" and carries_credentials(value)):
+        return True
     if name == "web_read":
         if any(value == match or value == match.rstrip("，。；）」”") for match in
                re.findall(r"""https?://[^\s<>"'`]+""", question)):

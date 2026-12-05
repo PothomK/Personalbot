@@ -1,6 +1,9 @@
 .operation pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:19rem;overflow:auto;line-height:1.55}
 .operation details {margin-top:.4rem}
 .operation summary {cursor:pointer}
+.agent-activity,.file-result {margin:.45rem 0;color:var(--text-secondary,inherit);font-size:.9rem}
+.agent-activity>summary,.file-result>summary {cursor:pointer;overflow-wrap:anywhere}
+.agent-activity[open]>.operation {padding-inline-start:1rem}
 .approval-card {margin:.6rem 0;padding:.9rem;border:1px solid #c69c54;border-radius:.5rem;background:#fffaf0;color:#352f23}
 .approval-card h3 {font-size:1rem;margin:0 0 .45rem}
 .approval-card p {margin:.4rem 0}

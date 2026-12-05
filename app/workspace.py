@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
 from project import Notice
+from file_policy import credential_path, credential_material
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 create = kernel.CreateFileW
@@ -115,6 +116,8 @@ class Change:
     def preview(self):
         action = "新增" if self.before is None else "删除" if self.after is None else "修改"
         old, new = self.before or b"", self.after or b""
+        if credential_path(self.path) or any(credential_material(v.decode("utf-8","replace")) for v in (old,new)):
+            return dict(path=self.path, action=action, diff=f"敏感文件 · {len(old)} → {len(new)} 字节，内容已隐藏")
         try:
             a, b = old.decode("utf-8"), new.decode("utf-8")
             if "\x00" in a+b:
@@ -211,7 +214,6 @@ def prepare(root, operations):
     if not isinstance(operations, list) or not 1 <= len(operations) <= 32:
         raise Notice("一次变更须包含 1 至 32 项操作。")
     changes, seen = [], set()
-    dangerous = False
     def stage(name):
         name = relative(name)
         if name.casefold() in seen:
@@ -234,10 +236,8 @@ def prepare(root, operations):
             ch.before.decode("utf-8-sig")
             if b"\0" in ch.before:
                 raise Notice("局部替换仅支持文本文件。")
-            dangerous |= ch.before.removeprefix(b"\xef\xbb\xbf").strip() == old.strip()
             ch.after = ch.before.replace(old, new, 1)
         elif kind == "write":
-            dangerous |= ch.before is not None
             ch.after = item["text"].encode()
         elif kind in ("delete", "move"):
             if ch.before is None:
@@ -245,15 +245,10 @@ def prepare(root, operations):
             if kind == "move":
                 dest = stage(item["to"])
                 dest.after = ch.before
-                dangerous |= dest.before is not None
-            else:
-                dangerous = True
         else:
             raise Notice("未知文件变更类型。")
     changes = [ch for ch in changes if ch.before != ch.after]
     if any(ch.after is not None and len(ch.after)>MAX_FILE for ch in changes):
         raise Notice("修改稿超过单文件大小限制。")
-    dangerous |= sum(ch.version is not None for ch in changes) > 1
-    dangerous |= any(".git" in (p.lower() for p in PureWindowsPath(ch.path).parts) for ch in changes)
-    return changes, dangerous
+    return changes
 

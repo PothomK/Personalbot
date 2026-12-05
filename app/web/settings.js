@@ -6,6 +6,23 @@ let settingsSection = null;
 let rememberedSection = null;
 let rememberWrite = Promise.resolve();
 
+function renderArchivedChats() {
+  const archived=state.topics.filter(t=>t.archived);
+  const list=$('archivedChats');
+  if (!archived.length) {
+    list.replaceChildren(element('p','暂无已归档对话。'));
+    return;
+  }
+  list.replaceChildren(...archived.map(t=>{
+    const row=element('div','','archived-chat');
+    const info=element('div','');
+    info.append(element('strong',t.title),element('small',t.root ? workspaceName(t.root)+' · '+t.root : '独立对话'));
+    row.append(info,button('恢复',async()=>{await archive(t); notice('对话已恢复');}),
+      button('删除',async()=>openDelete(t)));
+    return row;
+  }));
+}
+
 function leaveSettingsSection() {
   if (!settingsSection) return;
   $(settingsSection).hidden = true;
@@ -38,6 +55,7 @@ function showSettings(section) {
     $('settingsHeading').textContent = label;
     if (panel === 'config' && $('configForm').ariaBusy !== 'true') loadModelSettings();
     if (panel === 'preferences') renderPrefs();
+    if (panel === 'archivedChats') renderArchivedChats();
     if (panel === 'webToolsDialog') loadWebSettings().catch(notice);
     if (panel === 'channelPanel') openChannelSettings();
     if (panel === 'plugins') openPluginSettings();

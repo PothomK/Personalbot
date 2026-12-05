@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
 import workspace as ws
 from project import Notice, lines
+from file_policy import change_risk
 
 def blocked(fn):
     try:
@@ -34,12 +35,12 @@ def verify(tmp):
         blocked(lambda:ws.prepare(root,[dict(op="write",path=name,text="unsafe")]))
     blocked(lambda:lines(root,"hard.txt"))
     assert private.read_bytes()==b"canary" and not (outside/"new.txt").exists()
-    changes, danger = ws.prepare(root,[dict(op="move",path="a.txt",to="b.txt")])
-    assert danger
+    changes = ws.prepare(root,[dict(op="move",path="a.txt",to="b.txt")])
+    assert not change_risk(changes)
     dest.write_bytes(b"external")
     blocked(lambda:ws.commit(root,changes))
     assert src.read_bytes()==b"alpha\r\nbeta\r\n" and dest.read_bytes()==b"external"
-    changes, danger = ws.prepare(root,[dict(op="write",path="new/sub/c.txt",text="new"),
+    changes = ws.prepare(root,[dict(op="write",path="new/sub/c.txt",text="new"),
                                       dict(op="delete",path="b.txt")])
     original_dispose = ws._dispose
     def fail_old(f, enabled):
@@ -50,18 +51,18 @@ def verify(tmp):
         blocked(lambda:ws.commit(root,changes))
     assert not (root/"new").exists() and dest.read_bytes()==b"external"
     ops = [dict(op="replace",path="a.txt",old="alpha\nbeta",new="fixed\nresult")]
-    changes,danger = ws.prepare(root,ops)
-    assert danger
+    changes = ws.prepare(root,ops)
+    assert not change_risk(changes)
     ws.commit(root,changes)
     assert src.read_bytes()==b"fixed\r\nresult\r\n"
-    changes,danger = ws.prepare(root,[dict(op="replace",path="a.txt",old="fixed",new="local")])
-    assert not danger
+    changes = ws.prepare(root,[dict(op="replace",path="a.txt",old="fixed",new="local")])
+    assert not change_risk(changes)
     ws.commit(root,changes)
-    changes,danger = ws.prepare(root,[dict(op="write",path="new/sub/c.txt",text="new")])
-    assert not danger
+    changes = ws.prepare(root,[dict(op="write",path="new/sub/c.txt",text="new")])
+    assert not change_risk(changes)
     ws.commit(root,changes)
     assert (root/"new/sub/c.txt").read_bytes()==b"new"
-    changes,_ = ws.prepare(root,[dict(op="move",path="a.txt",to="b.txt")])
+    changes = ws.prepare(root,[dict(op="move",path="a.txt",to="b.txt")])
     ws.commit(root,changes)
     assert not src.exists() and dest.read_bytes()==b"local\r\nresult\r\n"
     print("PASS NTFS traversal, junction, hard link, ADS and reserved names denied; stale multi-file move, rollback, CRLF edit and nested creation")

@@ -58,6 +58,9 @@
 #settingsPage .actions { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
 #settingsPage button.primary { background: var(--mint); color: #102b1c; border-color: var(--mint); font-weight: 650; }
 .settings-card p, #settingsPage output { color: #b1b8b6; }
+.archived-chat { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 8px; padding: 12px 0; }
+.archived-chat + .archived-chat { border-top: 1px solid var(--edge); }
+.archived-chat small { display: block; color: #b1b8b6; }
 #testResult:not(:empty) { display: block; margin-top: 12px; }
 #settingsPage #webToolsDialog { max-height: none; }
 #settingsPage .pref { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

@@ -73,18 +73,21 @@
 
   window.renderTerminalStatus = paint;
   if (state) paint();
-  window.terminalControls = (row,ev,turn) => {
-    const t=state.topics.find(v=>v.id===turn.topic);
-    if (!t) return;
-    if (ev.artifact_id) {
-      row.append(button('下载本次产物 ZIP',async()=>{
-        const bytes=Uint8Array.from(atob(await api('terminal_download',{topic:t.id,id:ev.artifact_id})),v=>v.charCodeAt(0));
-        const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
-        const link=element('a',''); link.download='Personalbot-output-'+ev.artifact_id+'.zip';link.href=url;link.click();
+  window.terminalDownload = (row,ev,turn) => {
+      const paths=ev.deliverables || [];
+      const single=paths.length===1 ? paths[0] : null;
+      row.append(button(single ? '下载 '+single : paths.length ? '下载 '+paths.length+' 个文件（ZIP）' : '下载本次产物 ZIP',async()=>{
+        const bytes=Uint8Array.from(atob(await api('terminal_download',{topic:turn.topic,id:ev.artifact_id,path:single})),v=>v.charCodeAt(0));
+        const url=URL.createObjectURL(new Blob([bytes],{type:single?'application/octet-stream':'application/zip'}));
+        const link=element('a',''); link.download=single ? single.split('/').pop() : 'Personalbot-output-'+ev.artifact_id+'.zip';link.href=url;link.click();
         setTimeout(()=>URL.revokeObjectURL(url),30000);
       }));
-    }
-    if (ev.workspace) row.append(element('p',ev.workspace+' · '+(ev.network?'本次允许联网':'断网')+' · '+Math.max(0,Math.round((ev.ended || Date.now()/1000)-ev.started))+' 秒'));
+  };
+  window.terminalControls = (row,ev,turn,compact) => {
+    const t=state.topics.find(v=>v.id===turn.topic);
+    if (!t) return;
+    if (ev.artifact_id) window.terminalDownload(row,ev,turn);
+    if (!compact && ev.workspace) row.append(element('p',ev.workspace+' · '+(ev.network?'本次允许联网':'断网')+' · '+Math.max(0,Math.round((ev.ended || Date.now()/1000)-ev.started))+' 秒'));
     if (ev.direct && ev.output!==undefined && turn.status!=='running' && turn.source_root===t.root && !t.archived) {
       row.append(button('让助手分析',()=>window.analyzeTerminal(turn)));
     }
@@ -103,7 +106,11 @@
       inputs.set(ev.run_id,controls);
       if (inputs.size>32) inputs.delete(inputs.keys().next().value);
     }
-    row.append(inputs.get(ev.run_id));
+    if (compact && !ev.waiting) {
+      const extra=element('details','');
+      extra.append(element('summary','终端控制'),inputs.get(ev.run_id));
+      row.append(extra);
+    } else row.append(inputs.get(ev.run_id));
     if (ev.preview_url) {
       const a=element('a','打开本机静态预览（页面脚本已禁用）'); a.href=ev.preview_url; a.target='_blank';a.rel='noopener noreferrer';row.append(a);
     }

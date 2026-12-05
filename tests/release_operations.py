@@ -68,6 +68,7 @@ def exercise(package, temp):
                         def card():
                             events=api("state",topic=tid)["turns"][-1]["events"]
                             return events and events[-1].get("card")
+                        api("access",topic=tid,access="read")
                         for count,allow in ((2,False),(3,True)):
                             api("chat",topic=tid,text="overwrite")
                             preview=wait(card)

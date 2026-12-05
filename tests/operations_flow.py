@@ -109,6 +109,11 @@ def exercise(tmp):
                     done()
                     assert approvals.call_count==0 and (repo/"source.py").read_bytes()==b"value = 1\n"
                     assert ran==[("repair",False)] and "fixture checked" in js("$('chat').textContent")
+                    assert "fixture checked" not in js("$('chat').innerText")
+                    assert not js("document.querySelector('.agent-activity[open]')!==null")
+                    assert "下载本次产物" not in js("$('chat').innerText")
+                    js("$('access').value='read';$('access').dispatchEvent(new Event('change'))")
+                    wait(lambda:js("state.topics.find(t=>t.id===active).access")=="read")
                     send("format")
                     card()
                     assert js("[...document.querySelectorAll('.approval-card label')].map(n=>n.textContent.trim())")==[

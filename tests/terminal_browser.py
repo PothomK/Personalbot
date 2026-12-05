@@ -215,27 +215,26 @@ def main(folder,real=None,package=None):
                     assert e.get("exit_code")==0 and "test_value" in e["output"],e
                     print("Chrome:",prompt,e["output"].strip(),flush=True)
             assert (repo/"value.py").read_text()=="VALUE = 2\n" and private.read_text()=="area outside project"
+            js("$('access').value='read';$('access').dispatchEvent(new Event('change'))")
+            until("state.topics.find(t=>t.id===active).access==='read'")
             send("!Set-Content keep.txt keep -NoNewline; Set-Content omit.txt omit -NoNewline")
             until("!!document.querySelector('.approval-card input')")
             assert js("[...document.querySelectorAll('.approval-card label')].map(v=>v.textContent)")==["新增 · keep.txt","新增 · omit.txt"]
             js("document.querySelectorAll('.approval-card input')[1].click()")
             click("批准所选写回")
             assert done()["exit_code"]==0 and (repo/"keep.txt").read_text()=="keep" and not (repo/"omit.txt").exists()
-            def download(ev):
-                assert js("[...document.querySelectorAll('button')].some(b=>b.textContent==='下载本次产物 ZIP')")
-                blob=api_dispatch("terminal_download",dict(topic=tid,id=ev["artifact_id"]))
-                with zipfile.ZipFile(io.BytesIO(base64.b64decode(blob))) as z:
-                    return {n:z.read(n) for n in z.namelist()}
-            assert download(js("state.turns.at(-1).events.at(-1)"))=={"keep.txt":b"keep","omit.txt":b"omit"}
+            assert not js("state.turns.at(-1).events.at(-1).artifact_id")
             send("!Set-Content denied.txt discarded -NoNewline")
             until("!!document.querySelector('.approval-card input')")
             click("拒绝")
-            assert download(done())=={"denied.txt":b"discarded"} and not (repo/"denied.txt").exists()
+            assert not done().get("artifact_id") and not (repo/"denied.txt").exists()
             js("$('access').value='read';$('access').dispatchEvent(new Event('change'))")
             until("state.topics.find(t=>t.id===active).access==='read'")
             send("!python -c \"open('data.bin','wb').write(bytes([0,255,123]))\"")
-            assert download(done())=={"data.bin":bytes([0,255,123])} and not (repo/"data.bin").exists()
-            print("Chrome: downloadable artifacts verified for selective, declined and read-only binary output",flush=True)
+            until("!!document.querySelector('.approval-card input')")
+            click("批准所选写回")
+            assert not done().get("artifact_id") and (repo/"data.bin").read_bytes()==bytes([0,255,123])
+            print("Chrome: selective, declined and binary writeback verified",flush=True)
             send("!Write-Output ready; $answer=[Console]::ReadLine(); Write-Output received-$answer; exit 7")
             until("state.turns.at(-1)?.events.at(-1)?.output?.includes('ready')")
             js("document.querySelector('[aria-label=进程输入]').value='browser-answer'")

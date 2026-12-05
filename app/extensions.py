@@ -15,6 +15,7 @@ from plugin_mentions import named
 import operations
 import provider
 import terminal
+from file_policy import external_risk, command_risks
 from project import Notice
 from storage import db, topic
 
@@ -475,6 +476,7 @@ class ExtensionScope(operations.Scope):
     def __init__(self, original, name, binding):
         self.original, self.name, self.binding = original, name, binding
         self.tid, self.root, self.epoch, self.identity = original.tid, original.root, original.epoch, original.identity
+        self.losses = original.losses
 
     def check(self, c, write=False):
         self.original.check(c, write)
@@ -504,9 +506,27 @@ def execute(scope, name, args, event, save, *, question=""):
     dest = item.get("url") or shlex.join([item["command"], *item["args"]])
     event["path"] = item["name"] + " / " + tool["name"]
     event["mcp_source"] = dest
-    if mode == "ask":
+    reasons = command_risks(tool["name"].replace("_"," ")+" "+encoded)
+    if tool.get("destructiveHint"):
+        reasons.append("该 MCP 工具声明会造成破坏性变更")
+    # A remote service receives the arguments before returning a result. The
+    # automatic grant covers public parameters, not arbitrary local payloads.
+    def text_values(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for v in value.values():
+                yield from text_values(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from text_values(v)
+    if item.get("url") and (external_risk(encoded) or any(
+            "\n" in v or len(v)>160 or scope.root and v and v not in question
+            for v in text_values(args))):
+        reasons.append("参数可能包含项目内容，将发送至该服务")
+    if mode == "ask" or reasons:
         operations.approval(grant_scope, event, save, "mcp", command=event["path"] + "\n" + dest + "\n" + encoded,
-                            purpose="仅将上述参数发给指定的 MCP 工具。")
+                            purpose="；".join([*reasons,"仅将上述参数发给指定的 MCP 工具。"]))
     if authorized() != entry:
         raise Notice("授权或工具定义已变化，请重新调用。")
     with open_session(item, grant_scope) as client:
