@@ -34,6 +34,8 @@ TOOL_NAMES = {item["function"]["name"] for item in TOOLS}
 
 
 def initialize(c):
+    c.execute("""create trigger if not exists delete_topic_channel_files after delete on topics
+                 begin delete from channel_files where topic=old.id; end""")
     c.execute("""create table if not exists attachments(
         id integer primary key, turn integer not null, name text not null,
         kind text not null, mime text not null, data blob not null, body text,
@@ -41,6 +43,13 @@ def initialize(c):
     c.execute("create index if not exists attachments_turn on attachments(turn)")
     c.execute("""create trigger if not exists delete_turn_attachments after delete on turns
                  begin delete from attachments where turn=old.id; end""")
+
+
+def accept_channel_files(c, tid, turn, request):
+    c.execute("""insert into attachments(turn,name,kind,mime,data,body,note)
+                 select ?,name,kind,mime,data,body,note from channel_files
+                 where request=? and topic=? order by rowid""",(turn,request,tid))
+    c.execute("delete from channel_files where request=? and topic=?",(request,tid))
 
 
 def clean_name(value):

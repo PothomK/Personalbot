@@ -1,0 +1,7 @@
+Hermes Agent
+Copyright (c) 2025 Nous Research. MIT. See Hermes-MIT.txt.
+
+NousResearch/hermes-agent @ adebb672d49b6335c92d8c429f6952bf6c23b600
+gateway/delivery_ledger.py: record_obligation, mark_attempting, mark_delivered,
+mark_failed and tests/gateway/test_delivery_ledger.py inform WeChat reply
+delivery in channels.py. Persistence and recovery are implemented in Personalbot.

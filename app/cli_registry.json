@@ -634,16 +634,6 @@
   ],
   "CLI-Anything Public": [
     {
-      "name": "feishu",
-      "display_name": "Feishu/Lark CLI",
-      "description": "Official Lark (Feishu) CLI for managing Lark apps, bots, and cloud resources from the terminal",
-      "entry_point": "lark-cli",
-      "package_manager": "npm",
-      "npm_package": "@larksuite/cli",
-      "install_cmd": "npm install -g @larksuite/cli",
-      "requires": "Node.js >= 16"
-    },
-    {
       "name": "minimax-cli",
       "display_name": "MiniMax CLI",
       "description": "MiniMax AI platform CLI for managing tokens, models, and API interactions from the command line",

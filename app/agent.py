@@ -276,7 +276,9 @@ def run(tid, turn, question, scope, direct_network=False, origin="local"):
             c.execute("update turns set status='error',detail=? where id=?",
                       (str(exc) if isinstance(exc,Notice) else "模型回复格式或本机服务异常，请重试。",turn))
 
-def start(c, tid, question, retry, files=None, direct_network=False, *, request_id=None):
+def start(c, tid, question, retry, files=None, direct_network=False, *, origin="local", request_id=None):
+    if origin not in ('local','channel') or (origin=='channel') != (request_id is not None):
+        raise Notice('无效的请求来源。')
     t = topic(c,tid)
     if t["archived"]:
         raise Notice("请先恢复已归档的对话。")
@@ -298,17 +300,18 @@ def start(c, tid, question, retry, files=None, direct_network=False, *, request_
             question = "请查看这些附件。"
         if not question or len(question.encode()) > 16000:
             raise Notice("请输入 16000 字节以内的问题。")
-        if request_id is None and question.startswith("!") and files:
+        if origin=="local" and question.startswith("!") and files:
             raise Notice("直接命令请单独发送。")
         turn = c.execute("insert into turns(topic,question,origin,status) values(?,?,?,'running')",
-                         (tid,webtools.redact_links(question),"local" if request_id is None else "channel")).lastrowid
+                         (tid,webtools.redact_links(question),origin)).lastrowid
         attachments.save(c,tid,turn,files or [],settings(c))
-    if not settings(c) and not (note(question) or (request_id is None and question.startswith("!"))):
+    if not settings(c) and not (note(question) or (origin=="local" and question.startswith("!"))):
         raise Notice("请先保存模型设置。")
     if t["title"]=="新话题" and not t["custom_title"]:
         c.execute("update topics set title=? where id=?",(webtools.redact_links(question)[:25],tid))
     if request_id is not None:
+        attachments.accept_channel_files(c,tid,turn,request_id)
         c.execute("update channel_requests set turn=? where id=?", (turn,request_id))
     c.commit()
-    threading.Thread(target=run,args=(tid,turn,question,scope,direct_network,"local" if request_id is None else "channel"),daemon=True).start()
+    threading.Thread(target=run,args=(tid,turn,question,scope,direct_network,origin),daemon=True).start()
 

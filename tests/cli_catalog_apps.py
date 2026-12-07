@@ -51,7 +51,7 @@ def verify(folder, mode):
     assert len(api("cli_catalog")["apps"]) >= 3
     assert cli_catalog.install_recipe(dict(install_cmd="pip install demo && date")) == ("", "")
     assert cli_catalog.install_recipe(dict(install_cmd="pip install -U git+https://github.com/a/b.git#subdirectory=tool"))[0] == "pip"
-    assert cli_catalog.install_recipe(dict(npm_package="@larksuite/cli")) == ("npm", "@larksuite/cli")
+    assert cli_catalog.install_recipe(dict(npm_package="@example/cli")) == ("npm", "@example/cli")
     def lifecycle(name):
         preview = api("cli_plan", name=name, action="install")
         assert preview["network"] == (name != "python")

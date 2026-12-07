@@ -58,6 +58,21 @@ def initialize():
         if "received" not in {r[1] for r in c.execute("pragma table_info(channel_requests)")}:
             c.execute("alter table channel_requests add column received real default 0")
         c.execute("begin immediate")
+        for column in ("part_label","part_text"):
+            if column not in {r[1] for r in c.execute("pragma table_info(channel_requests)")}:
+                c.execute(f"alter table channel_requests add column {column} text")
+        if "discussion" not in {r[1] for r in c.execute("pragma table_info(channel_topics)")}:
+            c.execute("""create table channel_bindings(instance integer, chat text, is_group integer, discussion text not null,
+                       topic integer, primary key(instance,chat,is_group,discussion))""")
+            c.execute("insert into channel_bindings select instance,chat,is_group,'',topic from channel_topics")
+            c.execute("drop trigger channel_topic_deleted")
+            c.execute("drop table channel_topics")
+            c.execute("alter table channel_bindings rename to channel_topics")
+            c.execute(channels.schema[channels.schema.index("create trigger"):])
+        if "delivery" not in {r[1] for r in c.execute("pragma table_info(channel_requests)")}:
+            c.execute("alter table channel_requests add column delivery text default 'pending'")
+            c.execute("update channel_requests set delivery=case when sent then 'sent' when attempts>0 or reply is not null then 'uncertain' else 'pending' end")
+        c.execute("update channel_requests set delivery='uncertain' where delivery='sending'")
         # Older V3 profiles used a separate reader and a different default search provider.
         c.execute("""update settings set value=json_set(value,'$.provider','bing')
                      where name='web_v3' and json_valid(value) and json_extract(value,'$.provider')='duckduckgo'""")
@@ -210,5 +225,5 @@ def state(tid=None):
             turns.append(v)
         section = c.execute("select value from settings where name='settings_section'").fetchone()
         names = dict(c.execute("select root,title from workspace_names"))
-        return dict(workspace_names=names,settings_section=section[0] if section else "config",channels_active=bool(c.execute("select 1 from channel_accounts where enabled=1").fetchone()),topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
+        return dict(workspace_names=names,settings_section=section[0] if section else "config",channels_active=bool(c.execute("select 1 from channel_accounts where kind='weixin' and enabled=1").fetchone()),topics=topics,active=tid,turns=turns,settings=settings(c),prefs=prefs(c))
 

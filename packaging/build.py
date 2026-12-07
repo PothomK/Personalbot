@@ -57,9 +57,13 @@ if __name__=="__main__":
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--apps-release", action="store_true", help="Write the Apps edition alongside the V3 release")
     edition.add_argument("--v4-preview", action="store_true", help="Build the V4 chat UI preview")
+    edition.add_argument("--weixin-release", action="store_true")
     edition.add_argument("--chat-release", action="store_true")
     edition.add_argument("--settings-release", action="store_true", help="Build the settings and chat layout edition")
     args = parser.parse_args()
+    if args.weixin_release:
+        build("Personalbot-weixin-Windows-x64.zip")
+        raise SystemExit
     if args.settings_release:
         build("Personalbot-settings-Windows-x64.zip")
         raise SystemExit

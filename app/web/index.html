@@ -73,16 +73,12 @@
       <section id="webToolsDialog" hidden></section>
       <section id="plugins" hidden><p>所有工作区共用配置。在对话中输入 @服务名 或 $技能名 即可调用。</p><div id="pluginCatalog"></div></section>
       <section id="channelPanel" class="settings-card" hidden>
-  <p>私聊机器人取得配对码，在此核对并批准。飞书群聊请 @ 机器人。需要审批时，打开对应本机话题。</p>
-  <div id="channelAccounts"></div><div id="channelPeers"></div>
+  <p>私聊机器人取得配对码，在此核对并批准。微信私聊支持先发 PDF、DOCX 或文本文件，再发问题；单个文件最大 8 MiB。需要审批时，打开对应本机话题。</p>
+  <h3>回复来信</h3><div id="channelAccounts"></div><div id="channelPeers"></div>
   <h3>连接账号</h3>
-  <button id="scanFeishu">飞书扫码授权</button> <button id="scanWeixin">微信扫码登录</button>
+  <button id="scanWeixin">微信扫码登录</button>
   <p id="scanStatus" role="status"></p><canvas id="scanCode" aria-label="使用对应手机应用扫码" hidden></canvas>
   <label id="verifyBox" hidden>微信验证码<input id="verifyValue" inputmode="numeric"><button id="verifySubmit">确认</button></label>
-  <details><summary>使用已有飞书机器人</summary><p>在飞书开放平台启用机器人、长连接和接收消息事件，开通收发权限并发布应用。</p>
-  <form id="channelCredentials"><label>App ID<input id="channelApp" required></label>
-  <label>App Secret<input type="password" id="channelSecret" required autocomplete="new-password"></label>
-  <button>验证并连接</button></form></details>
   <p>连接后私聊发送「测试」，在上方查看最近收发结果。</p>
       </section>
       <section id="localPanel" hidden><p>终端、CLI 和本地 MCP 使用 Windows 沙盒运行。</p><div id="sandboxChecks" class="settings-card" role="status"></div></section>

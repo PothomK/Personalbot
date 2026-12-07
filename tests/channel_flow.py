@@ -1,4 +1,4 @@
-"""Exercise three text routes with real SQLite/Agent and deterministic transport/model doubles."""
+"""Exercise three private conversations with real SQLite/Agent and deterministic transport/model doubles."""
 import json
 import os
 from pathlib import Path
@@ -24,7 +24,7 @@ def exercise(tmp):
     server.dispatch("settings",dict(provider="自定义",base="http://127.0.0.1:1/v1",model="fixture"))
     with db() as c:
         c.executemany("insert into channel_accounts(id,kind,account,enabled) values(?,?,?,1)",
-                      [(1,"feishu","app"),(2,"weixin","bot")])
+                      [(1,"weixin","bot1"),(2,"weixin","bot2")])
         accounts = [dict(row) for row in c.execute("select * from channel_accounts")]
     stop = threading.Event()
     sent,calls,tool_runs = [],[],[]
@@ -33,11 +33,10 @@ def exercise(tmp):
 
     def send(account,secret,row,text,ctx,label):
         nonlocal fail
-        if account["kind"]=="weixin":
-            assert ctx=="TOKEN-"+row["mid"]
+        assert ctx=="TOKEN-"+row["mid"]
         if row["mid"]=="f1" and fail:
             fail=False
-            raise OSError("test delivery failure")
+            raise ch.Notice("platform rejected delivery")
         sent.append((row["mid"],label,text))
 
     def model(cfg,messages,tools):
@@ -59,16 +58,8 @@ def exercise(tmp):
         tool_runs.append("read")
         return original(*args,**kw)
 
-    def f(mid,text,group=False,mention="bot",sender="u"):
-        return p.feishu_message({"header":{"event_type":"im.message.receive_v1"},"event":{
-            "sender":{"sender_type":"user","sender_id":{"open_id":sender}},
-            "message":{"message_id":mid,"message_type":"text","chat_id":"room" if group else "dm",
-            "chat_type":"group" if group else "p2p","thread_id":"thread" if group else "",
-            "mentions":[{"key":"@m","id":{"open_id":mention}}] if group else [],
-            "content":json.dumps({"text":("@m " if group else "")+text})}}},"bot")
-
-    def w(mid,text):
-        return p.weixin_message(dict(message_id=mid,message_type=1,from_user_id="u",context_token="TOKEN-"+mid,
+    def w(mid,text,sender="u"):
+        return p.weixin_message(dict(message_id=mid,message_type=1,from_user_id=sender,context_token="TOKEN-"+mid,
                                 item_list=[dict(type=1,text_item={"text":text})]))
 
     def until(check):
@@ -85,20 +76,20 @@ def exercise(tmp):
     with patch.object(p,"send",send), patch.object(agent,"completion",model), patch.dict(agent.RUNNERS,read_file=read), \
          patch.object(ch.provider,"put_key",vault.__setitem__), patch.object(ch.provider,"key",vault.__getitem__), \
          patch.object(ch.provider.vault,"CredDeleteW",return_value=True):
-        assert not f("ignored","q",True,"other")
-        ch.receive(1,f("unauthorized","q",True))
-        ch.receive(1,f("pair","hello"))
+        assert not w("group","ignored","room@chatroom")
+        ch.receive(1,w("pair","hello"))
+        ch.receive(1,w("pair2","hello","second-user"))
         ch.receive(2,w("pair","hello"))
-        until(lambda:len(sent)==2)
+        until(lambda:len(sent)==3)
         assert not calls and not state()["turns"]
         for peer in ch.dispatch("channel_state",{})["peers"]:
             assert peer["code"] in " ".join(text for _,_,text in sent)
             ch.dispatch("channel_approve",peer)
 
-        for item in [f("f1","!external"),f("f1","!external"),f("f2","second")]:
+        for item in [w("f1","!external"),w("f1","!external"),w("f2","second")]:
             ch.receive(1,item)
         for i in (1,2):
-            ch.receive(1,f("g"+str(i),"group"+str(i),True))
+            ch.receive(1,w("g"+str(i),"other"+str(i),"second-user"))
             ch.receive(2,w("w"+str(i),"wechat"+str(i)))
         with db() as c:
             bindings = list(c.execute("select topic from channel_topics"))
@@ -115,20 +106,21 @@ def exercise(tmp):
         initialize()  # crash after completed turn, before successful delivery
         with db() as c:
             c.execute("update channel_requests set next_try=0 where mid='f1'")
-        ch.receive(1,f("f1","!external"))
-        until(lambda:len(sent)==8)
+        ch.receive(1,w("f1","!external"))
+        until(lambda:len(sent)==9)
         assert tool_runs==["read"] and calls.count("!external")==1
         for prefix in ("f","g","w"):
             assert [mid for mid,_,_ in sent if mid.startswith(prefix)]==[prefix+"1",prefix+"2"]
-        assert {mid:text for mid,_,text in sent if mid!="pair"}=={
-            "f1":"answer !external","f2":"answer second","g1":"answer group1","g2":"answer group2",
+        assert {mid:text for mid,_,text in sent if not mid.startswith("pair")}=={
+            "f1":"answer !external","f2":"answer second","g1":"answer other1","g2":"answer other2",
             "w1":"answer wechat1","w2":"answer wechat2"}
         assert [t["question"] for t in state(tid)["turns"]]==["!external","second"]
 
         server.dispatch("chat",dict(topic=tid,text="continue"))
         until(lambda:state(tid)["turns"][-1]["status"]=="done")
-        assert len(sent)==8 and state(tid)["turns"][-1]["answer"]=="answer continue"
-        ch.receive(1,f("approval","delete"))
+        assert len(sent)==9 and state(tid)["turns"][-1]["answer"]=="answer continue"
+        server.dispatch("access",dict(topic=tid,access="read"))
+        ch.receive(1,w("approval","delete"))
         until(lambda:any(label.startswith("approval") for _,label,_ in sent))
         turn = state(tid)["turns"][-1]
         card = turn["events"][-1]["card"]
@@ -136,18 +128,18 @@ def exercise(tmp):
         server.dispatch("approval",dict(topic=tid,id=card["id"],allow=False))
         until(lambda:sent[-1][0]=="approval" and sent[-1][1].startswith("answer"))
         assert (tmp/"sample.txt").exists()
-        ch.receive(1,f("interrupted","must never run again"))
+        ch.receive(1,w("interrupted","must never run again"))
         with db() as c:
             turn_id = c.execute("""insert into turns(topic,question,origin,status,events)
                                 values(?,'must never run again','channel','running',?)""",
                                 (tid,json.dumps([{"tool":"edit_files","status":"running"}]))).lastrowid
             c.execute("update channel_requests set turn=? where mid='interrupted'",(turn_id,))
         initialize()
-        ch.receive(1,f("interrupted","must never run again"))
+        ch.receive(1,w("interrupted","must never run again"))
         until(lambda:sent[-1][0]=="interrupted")
         assert "must never run again" not in calls and state(tid)["turns"][-1]["status"]=="error"
         assert all(b"TOKEN-" not in file.read_bytes() for file in ch.DATA.glob("personalbot.db*"))
-    print("PASS private/group/WeChat pairing, ordered turns, persisted dedup after send failure and restart, tool once, browser continuation, literal bang, local-only approval")
+    print("PASS WeChat pairing across accounts and senders, ordered turns, persisted dedup after send failure and restart, tool once, browser continuation, literal bang, local-only approval")
 
 
 if __name__=="__main__":
