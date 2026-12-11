@@ -1,4 +1,3 @@
-"""Connect an existing catalog entry and grant one MCP tool using the real UI."""
 import json
 
 

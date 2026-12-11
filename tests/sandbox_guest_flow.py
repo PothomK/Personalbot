@@ -1,5 +1,3 @@
-"""Run only a fixed synthetic guest command with the shipping interpreter and
-PowerShell to test the bridge on hosts where Windows Sandbox is unavailable."""
 import json
 import os
 from pathlib import Path
@@ -32,6 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
     output = (report/"stdout").read_text("utf-8")
     assert code == 7 and "pip " in output and "from snapshot" in output, (code, output)
     with (report/"results").open("rb") as stream:
-        assert terminal.read_results(stream)["result"][0] == b"from stdin"
+        actual,files=terminal.read_results(stream,include_status=True)
+        assert actual==7 and files["result"][0] == b"from stdin"
     assert not (baseline/"result").exists()
     print("PASS guest bridge fixture: packaged Python/pip, PowerShell, stdin, exit 7, private copy and result collection")

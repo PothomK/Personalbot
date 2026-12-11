@@ -1,4 +1,3 @@
-"""Use the Windows-side launcher capability of the temporary profile under test."""
 import json
 from pathlib import Path
 import sys

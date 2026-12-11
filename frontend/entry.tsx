@@ -162,7 +162,6 @@ function Apps({host, dismiss}: {host:Host; dismiss:(prompt?:string, destination?
       await discover(name, item.id, false); return;
     }
     const id = await prepare(name, values);
-    // A failed first test still leaves a registered connection users can repair.
     await reload();
     await discover(name, id, true);
   }
@@ -177,7 +176,6 @@ function Apps({host, dismiss}: {host:Host; dismiss:(prompt?:string, destination?
     flowId.current = flow.flow_id;
     const current = {...flow, name, status:"authorization_required" as const};
     setOAuth(current);
-    // Offer a real user-initiated link for browsers that block asynchronous popups.
     if (flow.authorization_url) window.open(flow.authorization_url, "_blank", "noopener,noreferrer");
     try {
       while (alive.current && flowId.current === flow.flow_id) {

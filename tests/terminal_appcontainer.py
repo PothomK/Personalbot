@@ -1,8 +1,3 @@
-"""Windows x64 file-access canaries for regular and less-privileged AppContainer.
-
-Every grant is made on this process's own temporary test tree. No persistent
-profile, launcher, account, package registration or firewall rule is created.
-"""
 import ctypes as c
 from ctypes import wintypes as w
 import os
@@ -88,8 +83,6 @@ def grant(path, sid, permission):
 
 def probe(directory, sid, sid_text):
     marker = "personalbot-" + uuid.uuid4().hex
-    # Allow traversal of this synthetic parent. Each individual file below has
-    # a different read grant, mirroring independently configured user ACLs.
     grant(directory, sid_text, "(RX)")
     all_apps = "S-1-15-2-1"
     all_lpac = "S-1-15-2-2"

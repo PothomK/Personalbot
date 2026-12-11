@@ -1,4 +1,3 @@
-"""Local browser sessions. The instance signing key is never served over HTTP."""
 import ctypes
 from ctypes import wintypes
 import hashlib

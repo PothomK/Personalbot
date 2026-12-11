@@ -6,6 +6,8 @@
   let skipped = false;
   let attempts = 0;
   let lastResult = '';
+  let statusKey, checksKey;
+  try { skipped = sessionStorage.getItem('personalbot-skip-sandbox') === '1'; } catch {}
 
   async function check() {
     if (pending) return;
@@ -51,23 +53,34 @@
     const status = $('terminalStatus');
     const sandbox = state.sandbox;
     const checking = pending || sandbox.state === 'checking';
-    if (!$('localPanel').hidden) renderChecks(sandbox, checking);
+    const nextChecks = JSON.stringify([sandbox,checking,lastResult,attempts]);
+    if (!$('localPanel').hidden && checksKey !== nextChecks) {
+      renderChecks(sandbox, checking);
+      checksKey = nextChecks;
+    }
     const failed = sandbox.state === 'failed';
     const offerSetup = sandbox.state === 'unchecked' && !sandbox.previously_verified && !skipped;
-    status.hidden = state.topics.find(t=>t.id===active)?.archived || !(checking || failed || offerSetup || lastResult);
+    const archived = state.topics.find(t=>t.id===active)?.archived;
+    const nextStatus = JSON.stringify([nextChecks,archived,offerSetup]);
+    if (statusKey === nextStatus) return;
+    statusKey = nextStatus;
+    status.hidden = archived || !(checking || failed || offerSetup || lastResult);
     status.replaceChildren();
     if (status.hidden) return;
     if (lastResult && !checking) status.append(element('strong','第 ' + attempts + ' 次检查' + lastResult + ' '));
     if (checking) {
-      status.textContent='正在检查 Windows 沙盒，你可以继续聊天。';
+      status.textContent='正在检查 Windows 沙盒…';
     } else if (failed) {
-      status.append(element('span',sandbox.reason), element('p','普通聊天仍可使用。'));
+      status.append(element('span',sandbox.reason));
       status.append(button('检查沙盒设置', async () => showSettings('localPanel')));
     } else if (sandbox.state === 'passed') {
       status.append(button('关闭提示',async()=>{lastResult='';paint();}));
     } else {
-      status.append(element('span','通过终端、CLI 或本地 MCP 修改文件需要 Windows 沙盒。普通聊天和工作区内已授权的文件编辑可直接使用。'),
-        button('检查沙盒设置',async () => showSettings('localPanel')), button('先聊天',async()=>{skipped=true;paint();$('question').focus();}));
+      status.append(button('检查沙盒设置',async () => showSettings('localPanel')), button('先聊天',async()=>{
+          skipped=true;
+          try { sessionStorage.setItem('personalbot-skip-sandbox','1'); } catch {}
+          paint(); $('question').focus();
+        }));
     }
   }
 
@@ -94,15 +107,25 @@
     if (!ev.run_id || ev.ended || turn.status!=='running' || ev.status!=='running') return;
     const args={...ctx(t),id:ev.run_id};
     if (ev.waiting) row.append(element('p','等待输入'));
-    // Polling re-renders cards. Keep the same control nodes and typed values.
     if (!inputs.has(ev.run_id)) {
       const controls=element('div','','terminal-controls');
       const input=element('input',''); input.placeholder='发送到此进程的标准输入'; input.setAttribute('aria-label','进程输入');
-      const write=async()=>{await api('terminal_input',{...args,text:input.value}); input.value='';};
-      input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();write().catch(notice);}});
+      const sendInput=button('发送输入',write);
+      async function write() {
+        if (sendInput.disabled) return;
+        const text=input.value;
+        sendInput.disabled=true;
+        try {
+          await api('terminal_input',{...args,text});
+          if (input.value===text) input.value='';
+        } finally {sendInput.disabled=false;}
+      }
+      input.addEventListener('keydown',e=>{
+        if(e.key==='Enter' && !e.isComposing && e.keyCode!==229){e.preventDefault();write().catch(notice);}
+      });
       const port=element('input',''); port.type='number';port.min=1;port.max=65535;port.placeholder='服务端口';port.setAttribute('aria-label','沙盒服务端口');
       const preview=button('检测本机预览',async()=>{await api('terminal_preview',{...args,port:Number(port.value)}); await refresh(active);});
-      controls.append(input,button('发送输入',write),button('停止任务',()=>api('terminal_stop',args)),port,preview);
+      controls.append(input,sendInput,button('停止任务',()=>api('terminal_stop',args)),port,preview);
       inputs.set(ev.run_id,controls);
       if (inputs.size>32) inputs.delete(inputs.keys().next().value);
     }

@@ -22,6 +22,14 @@
       peers.append(element('p',['微信',p.sender,p.code].join(' · ')),
         button('核对并批准 '+p.code,async()=>{await api('channel_approve',p);await refreshChannels();}));
     }
+    for (const p of data.paired) {
+      peers.append(element('p',p.sender+' · '+(p.is_self?'本人微信':'独立记忆')));
+      if (!p.is_self) peers.append(button('确认为本人微信',async()=>{
+        if (confirm('允许 '+p.sender+' 使用本机用户的记忆？')) {
+          await api('channel_self',p); await refreshChannels();
+        }
+      }));
+    }
     for (const r of data.failed || []) {
       peers.append(button((r.delivery==='uncertain'?'送达未确认 · 可能重复，仍要重发':'投递失败 · 重发')+' · 微信 · '+r.mid,async()=>{
         await api('channel_retry',{id:r.id});await refreshChannels();

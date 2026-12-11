@@ -1,8 +1,3 @@
-"""Shared HTTP CONNECT proxy for remote MCP and its OAuth client.
-
-The destination IP is resolved and checked locally before CONNECT. TLS still
-authenticates the original service name. Proxy credentials only go in CONNECT.
-"""
 import base64
 import http.client
 import ipaddress

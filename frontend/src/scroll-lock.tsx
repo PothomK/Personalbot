@@ -1,6 +1,3 @@
-// react-remove-scroll's event and focus handling stays enabled. Personalbot's
-// viewport shell never scrolls, so a static body rule covers the scrollbar
-// part without the upstream runtime-injected stylesheet blocked by our CSP.
 import { useEffect } from "react";
 export const zeroRightClassName = "right-scroll-bar-position";
 export const fullWidthClassName = "width-before-scroll-bar";

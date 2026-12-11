@@ -1,4 +1,3 @@
-"""Restart during file operations or approval. Uses only a disposable database."""
 import json
 import os
 import sys

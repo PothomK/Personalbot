@@ -1,4 +1,3 @@
-"""Explicit online acceptance probe. Real Windows WebUI + public search/reading, no model."""
 import json
 import os
 import subprocess

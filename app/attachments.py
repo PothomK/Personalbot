@@ -1,4 +1,3 @@
-"""Conversation-owned copies. IDs in this module never address the filesystem."""
 import base64
 import binascii
 import io
@@ -9,7 +8,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from project import Notice
+from project import Notice, literal_pattern, number
 from provider import tool, vision_enabled
 
 FILE_LIMIT = 8 * 1024 * 1024
@@ -19,7 +18,7 @@ TEXT_LIMIT = 2_000_000
 TEXT_TYPES = set("txt text log md markdown rst csv tsv json jsonl geojson xml yaml yml toml ini cfg conf properties sql py pyi js mjs cjs ts jsx tsx css scss less html htm vue svelte c cc cpp cxx h hh hpp cs fs fsx java kt kts swift go rs rb php lua sh bash zsh fish ps1 psm1 bat cmd r tex cmake gradle proto diff patch env gitignore dockerignore lock".split())
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 SPECIAL_NAMES = {"makefile", "dockerfile", "license", "readme", "cmakelists.txt", "gemfile", "rakefile"}
-NO_VISION = "当前模型未启用图片输入。请在「模型与偏好」切换到支持图片的模型并勾选「模型支持图片输入」。"
+NO_VISION = "当前模型未启用图片输入。请在「设置 → 模型连接」为支持图片的模型开启「图片输入」。"
 TOOLS = [
     tool("read_attachment", "Read extracted text from a conversation attachment by ID. Offset counts characters.",
          {"id": "integer", "offset": "integer", "count": "integer"}, ["id"]),
@@ -151,7 +150,35 @@ def parse(name, data, cfg):
     return ("document" if suffix in ("pdf", "docx") else "text"), mime, body, note
 
 
-def save(c, tid, turn, files, cfg):
+def uploaded_file(item):
+    if not isinstance(item,dict):
+        raise Notice("附件无效。")
+    name=clean_name(item.get("name"))
+    encoded=item.get("data")
+    if not isinstance(encoded,str) or len(encoded)>4*((FILE_LIMIT+2)//3):
+        raise Notice("单个附件最大 8 MiB。")
+    try:
+        data=base64.b64decode(encoded,validate=True)
+    except (ValueError,binascii.Error):
+        raise Notice("附件传输不完整，请重新选择。") from None
+    if len(data)>FILE_LIMIT:
+        raise Notice("单个附件最大 8 MiB。")
+    return name,data
+
+
+def preview_upload(item):
+    name,data=uploaded_file(item)
+    if name.lower().split(".")[-1] in IMAGE_TYPES:
+        raise Notice("请直接在浏览器中预览图片。")
+    kind,_,body,note=parse(name,data,{})
+    return preview_pages(kind,body,note)
+
+
+def preview_pages(kind,body,note):
+    return dict(kind=kind,note=note,total=len(body),pages=[body[i:i+8000] for i in range(0,len(body),8000)])
+
+
+def save(c, tid, turn, files, cfg, *, copy_from=None):
     if not isinstance(files, list) or len(files) > 8:
         raise Notice("每条消息最多添加 8 个附件。")
     if not c.execute("select 1 from turns where topic=? and id=?", (tid, turn)).fetchone():
@@ -160,16 +187,27 @@ def save(c, tid, turn, files, cfg):
     for item in files:
         if not isinstance(item, dict):
             raise Notice("附件无效。")
-        name = clean_name(item.get("name"))
-        encoded = item.get("data")
-        if not isinstance(encoded, str) or len(encoded) > 4*((FILE_LIMIT+2)//3):
-            raise Notice("单个附件最大 8 MiB。")
-        try:
-            data = base64.b64decode(encoded, validate=True)
-        except (ValueError, binascii.Error):
-            raise Notice("附件传输不完整，请重新选择。") from None
+        if "copy_id" in item:
+            ident=item["copy_id"]
+            if set(item)!={"copy_id"} or type(ident) is not int or not 0<ident<1<<63:
+                raise Notice("附件引用无效。")
+            source_topic,source_turn=copy_from or (tid,turn)
+            turn_filter="a.turn=?" if copy_from else "a.turn<?"
+            original=c.execute("select a.kind,length(a.data) as size"+JOIN+
+                "and a.id=? and a.draft=0 and "+turn_filter,(source_topic,ident,source_turn)).fetchone()
+            if not original:
+                raise Notice("此话题中找不到对应的原始附件。")
+            if original["kind"]=="image" and not vision_enabled(cfg):
+                raise Notice(NO_VISION)
+            total+=original["size"]
+            if original["size"]>FILE_LIMIT or total>TOTAL_LIMIT:
+                raise Notice("单个附件最大 8 MiB，每条消息合计最大 16 MiB。")
+            c.execute("""insert into attachments(turn,name,kind,mime,data,body,note)
+                select ?,name,kind,mime,data,body,note from attachments where id=?""",(turn,ident))
+            continue
+        name,data=uploaded_file(item)
         total += len(data)
-        if len(data) > FILE_LIMIT or total > TOTAL_LIMIT:
+        if total > TOTAL_LIMIT:
             raise Notice("单个附件最大 8 MiB，每条消息合计最大 16 MiB。")
         kind, mime, body, note = parse(name, data, cfg)
         c.execute("""insert into attachments(turn,name,kind,mime,data,body,note)
@@ -184,15 +222,50 @@ def metadata(c, tid, turn):
     return [dict(r) for r in c.execute("select "+FIELDS+JOIN+"and a.turn=? order by a.id", (tid, turn))]
 
 
+def file_index(c,tid,args):
+    query=args.get("query","")
+    source=args.get("source","all")
+    if not isinstance(query,str) or len(query)>200 or "\0" in query:
+        raise Notice("请使用 200 字符以内的文件名。")
+    if source not in ("all","upload","revision","generated"):
+        raise Notice("请选择有效的文件来源。")
+    condition=""
+    params=[tid]
+    if "cursor" in args:
+        cursor=args["cursor"]
+        if not isinstance(cursor,list) or len(cursor)!=2:
+            raise Notice("文件列表位置无效。")
+        condition+=" and (t.id,a.id)<(?,?)"
+        params.extend(number(value,1,(1<<63)-1) for value in cursor)
+    if source!="all":
+        condition+=" and a.draft=?"
+        params.append({"upload":0,"revision":1,"generated":2}[source])
+    if query.strip():
+        pattern=literal_pattern(query.strip())
+        c.create_function("file_name_match",1,lambda name:bool(pattern.search(name)),deterministic=True)
+        condition+=" and file_name_match(a.name)"
+    rows=c.execute("""select a.id,a.turn,a.name,a.kind,a.draft,length(a.data) as size"""
+                   +JOIN+condition+" order by t.id desc,a.id desc limit 41",params).fetchall()
+    return dict(files=[dict(row) for row in rows[:40]],more=len(rows)>40)
+
+
 def download(c, tid, attachment_id):
-    row = c.execute("select a.data,a.name"+JOIN+"and a.id=?", (tid, attachment_id)).fetchone()
+    row = c.execute("select a.data,a.name,a.mime"+JOIN+"and a.id=?", (tid, attachment_id)).fetchone()
     if not row:
         raise Notice("此话题中找不到该附件。")
-    return {"name": row["name"], "data": base64.b64encode(row["data"]).decode("ascii")}
+    return {"name":row["name"],"mime":row["mime"],"data":base64.b64encode(row["data"]).decode("ascii")}
+
+def preview_text(c,tid,attachment_id,offset):
+    if type(offset) is not int or not 0<=offset<=TEXT_LIMIT:
+        raise Notice("附件阅读位置无效。")
+    row=c.execute("""select a.name,a.kind,a.note,length(a.body) as total,substr(a.body,?,8000) as text"""
+                  +JOIN+"and a.id=? and a.body is not null",(offset+1,tid,attachment_id)).fetchone()
+    if not row:
+        raise Notice("此话题中找不到可预览的附件正文。")
+    return dict(row)
 
 
 class ImageCopy(str):
-    """Small context-budget marker. Only trusted in-memory instances carry bytes."""
     def __new__(cls, mime, data):
         obj = super().__new__(cls, "[附件图片]")
         obj.mime, obj.data = mime, data
@@ -200,7 +273,6 @@ class ImageCopy(str):
 
 
 class AttachmentPrompt(str):
-    """Scope later image-tool results to the topic which made the request."""
     def __new__(cls, value, tid, turn):
         obj = super().__new__(cls, value)
         obj.topic, obj.turn = tid, turn
@@ -271,7 +343,7 @@ def context(c, tid, turn, question, cfg):
     return parts, TOOLS
 
 
-def execute(tid, turn, name, args):
+def execute(tid, turn, name, args,*,cfg=None):
     from storage import db, settings
     with db() as c:
         if not c.execute("select 1 from turns where topic=? and id=? and status='running'", (tid, turn)).fetchone():
@@ -285,7 +357,7 @@ def execute(tid, turn, name, args):
             raise Notice("此话题中找不到该附件。")
         if name == "read_attachment":
             if row["kind"] == "image":
-                if not vision_enabled(settings(c)):
+                if not vision_enabled(settings(c,tid) if cfg is None else cfg):
                     raise Notice(NO_VISION)
                 return {"attachment_image_id": row["id"]}
             offset = max(0, int(args.get("offset", 0)))

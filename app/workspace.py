@@ -1,9 +1,10 @@
-"""Pin local NTFS paths while reading, comparing and committing file changes."""
 import ctypes
 import difflib
 import hashlib
+import io
 import msvcrt
 import os
+import re
 import stat
 from contextlib import ExitStack, contextmanager
 from ctypes import wintypes as w
@@ -43,7 +44,6 @@ def _handle(path, access, share, disposition, flags):
 
 @contextmanager
 def pinned_directory(path):
-    """An open non-delete-sharing handle pins each ancestor against substitution."""
     p = Path(path)
     if not p.is_absolute() or not p.drive.endswith(":"):
         raise Notice("工作区必须位于本机磁盘。")
@@ -106,6 +106,21 @@ def snapshot_file(root, name):
     except FileNotFoundError:
         return None, None
 
+def compare_recorded_file(root,change):
+    path=Path(root)/relative(change["path"])
+    expected=change["after_hash"]
+    try:
+        with pinned_directory(path.parent), opened(path) as f:
+            if expected is None:
+                return "该路径已重新出现文件。"
+            size=change.get("after_size")
+            if size is None or os.fstat(f.fileno()).st_size==size:
+                if hashlib.file_digest(f,"sha256").hexdigest()==expected:
+                    return "当前文件内容与写回时一致。"
+            return "当前文件内容与写回时不同。"
+    except FileNotFoundError:
+        return "文件仍已删除。" if expected is None else "写回后文件已删除或移走。"
+
 @dataclass
 class Change:
     path: str
@@ -113,7 +128,7 @@ class Change:
     version: tuple | None
     after: bytes | None
 
-    def preview(self):
+    def preview(self,*,record=False):
         action = "新增" if self.before is None else "删除" if self.after is None else "修改"
         old, new = self.before or b"", self.after or b""
         if credential_path(self.path) or any(credential_material(v.decode("utf-8","replace")) for v in (old,new)):
@@ -122,14 +137,20 @@ class Change:
             a, b = old.decode("utf-8"), new.decode("utf-8")
             if "\x00" in a+b:
                 raise UnicodeError()
-            delta = difflib.unified_diff(a.splitlines(True), b.splitlines(True),
+            delta = difflib.unified_diff(io.StringIO(a,newline="\n").readlines(), io.StringIO(b,newline="\n").readlines(),
                                          fromfile=self.path, tofile=self.path, n=3)
             diff = "".join(line if line.endswith("\n") else line+"\n\\ 文件结尾无换行\n" for line in delta)
             if not diff:
                 diff = "空文件"
         except UnicodeError:
             diff = f"二进制文件 · {len(old)} → {len(new)} 字节\nSHA-256\n{hashlib.sha256(old).hexdigest()}\n→ {hashlib.sha256(new).hexdigest()}"
-        return dict(path=self.path, action=action, diff=diff)
+        result=dict(path=self.path, action=action, diff=diff)
+        if record:
+            result["before_hash"]=None if self.before is None else hashlib.sha256(self.before).hexdigest()
+            result["after_hash"]=None if self.after is None else hashlib.sha256(self.after).hexdigest()
+            if self.after is not None:
+                result["after_size"]=len(self.after)
+        return result
 
 def _dispose(f, enabled):
     flag = ctypes.c_ubyte(enabled)
@@ -154,12 +175,10 @@ def _created_folder(path):
             try:
                 path.rmdir()
             except OSError:
-                pass  # Another writer may have added its own files.
+                pass
         raise
 
-def commit(root, changes):
-    # Hold every selected file before the first mutation. An existing sharing
-    # violation, stale version or replaced directory cancels the batch.
+def commit(root, changes, *, on_applied=None):
     handles, created, altered = {}, [], []
     with ExitStack() as stack:
         parents = {str(root)}
@@ -198,6 +217,8 @@ def commit(root, changes):
                     _dispose(f, True)
                 else:
                     _write(f, change.after)
+            if on_applied:
+                on_applied()
         except BaseException:
             for change in reversed(altered):
                 if change.version is not None:
@@ -210,34 +231,159 @@ def commit(root, changes):
                 _dispose(f, True)
             raise
 
+def reverse_text(content,diff):
+    if diff=="空文件":
+        return b""
+    if not isinstance(diff,str) or not diff.startswith("--- "):
+        raise Notice("仅可还原记录了完整文本差异的文件。")
+    invalid="还原所需的文本差异不完整，请重新核对文件。"
+    rows=io.StringIO(diff,newline="\n")
+    rows.readline()
+    if not rows.readline().startswith("+++ "):
+        raise Notice(invalid)
+    source=io.BytesIO(content)
+    result=io.BytesIO()
+    old_line=new_line=0
+    row=rows.readline()
+    if not row:
+        raise Notice(invalid)
+    while row:
+        match=re.fullmatch(r"@@ -(\d{1,8})(?:,(\d{1,8}))? \+(\d{1,8})(?:,(\d{1,8}))? @@\n",row)
+        if not match:
+            raise Notice(invalid)
+        start,removed,target,added=(int(value) for value in match.groups("1"))
+        skip=target-(added>0)-new_line
+        if skip<0 or old_line+skip!=start-(removed>0):
+            raise Notice(invalid)
+        for _ in range(skip):
+            line=source.readline()
+            if not line:
+                raise Notice(invalid)
+            result.write(line)
+        old_line+=skip+removed
+        new_line+=skip+added
+        row=rows.readline()
+        while row and not row.startswith("@@ "):
+            sign,text=row[0],row[1:]
+            if sign not in " +-":
+                raise Notice(invalid)
+            row=rows.readline()
+            if row in ("\\ 文件结尾无换行\n","\\ No newline at end of file\n"):
+                text=text.removesuffix("\n")
+                row=rows.readline()
+            data=text.encode()
+            if sign!="-":
+                if source.readline()!=data:
+                    raise Notice(invalid)
+                added-=1
+            if sign!="+":
+                result.write(data)
+                removed-=1
+        if added or removed or result.tell()>MAX_FILE:
+            raise Notice(invalid)
+    result.write(source.read())
+    return result.getvalue()
+
+def restore_change(root,path,records):
+    if not records or credential_path(path) or ".git" in PureWindowsPath(path.lower()).parts:
+        raise Notice("此文件没有可还原的普通文本变更。")
+    current,version=snapshot_file(root,path)
+    data=current
+    digest=None if current is None else hashlib.sha256(current).hexdigest()
+    for record in reversed(records):
+        if "after_hash" not in record or "before_hash" not in record:
+            raise Notice("旧的变更记录缺少文件指纹，无法还原。")
+        if digest!=record["after_hash"]:
+            raise Notice("磁盘文件已变化或写回记录不连续，已取消还原。")
+        data=reverse_text(data or b"",record.get("diff"))
+        if data==b"" and record["before_hash"] is None:
+            data=None
+        if data is not None and len(data)>MAX_FILE:
+            raise Notice("还原后的内容超过单文件大小限制。")
+        digest=None if data is None else hashlib.sha256(data).hexdigest()
+        if digest!=record["before_hash"]:
+            raise Notice("还原结果与原文件指纹不一致，已取消还原。")
+    if data==current:
+        raise Notice("这些改动相互抵消，无需还原。")
+    return Change(path,current,version,data)
+
+def replace_segments(before,edits):
+    if before is None:
+        raise Notice("局部替换需要已有文件，请先检查文件路径。")
+    try:
+        before.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise Notice("局部替换仅支持 UTF-8 文本文件。") from None
+    if b"\0" in before:
+        raise Notice("局部替换仅支持文本文件。")
+    original=before.replace(b"\r\n",b"\n")
+    ranges=[]
+    for index,edit in edits:
+        old=edit["old"].encode().replace(b"\r\n",b"\n")
+        new=edit["new"].encode()
+        if not old or b"\0" in new:
+            raise Notice(f"第 {index} 项替换需要非空原文和有效的文本内容。")
+        start=original.find(old)
+        if start<0:
+            raise Notice(f"第 {index} 项原文在修改前的文件中不存在，请重新读取后提交。")
+        if original.find(old,start+1)>=0:
+            raise Notice(f"第 {index} 项原文匹配多处，请补充上下文以定位唯一的原文。")
+        ranges.append((start,start+len(old),index,new))
+
+    cursor=0
+    def advance(count):
+        nonlocal cursor
+        while count:
+            end=cursor+count
+            count=before.count(b"\r\n",cursor,end+1)
+            cursor=end
+
+    pieces=[]
+    previous=0
+    for start,end,index,new in sorted(ranges):
+        if start<previous:
+            raise Notice(f"第 {index} 项替换与另一处范围重叠，请合并后重新提交。")
+        left=cursor
+        advance(start-previous)
+        pieces.append(before[left:cursor])
+        if b"\n" in new:
+            newline=before.find(b"\n",cursor)
+            if newline<0:
+                newline=before.rfind(b"\n")
+            if newline>=0:
+                ending=b"\r\n" if newline and before[newline-1]==13 else b"\n"
+                new=new.replace(b"\r\n",b"\n").replace(b"\n",ending)
+        pieces.append(new)
+        advance(end-start)
+        previous=end
+    pieces.append(before[cursor:])
+    return b"".join(pieces)
+
+
 def prepare(root, operations):
     if not isinstance(operations, list) or not 1 <= len(operations) <= 32:
         raise Notice("一次变更须包含 1 至 32 项操作。")
-    changes, seen = [], set()
+    changes, seen, replacements = [], set(), {}
     def stage(name):
         name = relative(name)
         if name.casefold() in seen:
-            raise Notice("同批中一个文件只能出现一次。")
+            raise Notice("同一文件仅允许多次局部替换，不能与覆盖、移动或删除混用。")
         seen.add(name.casefold())
         data, version = snapshot_file(root, name)
         change = Change(name, data, version, None)
         changes.append(change)
         return change
-    for item in operations:
+    for index,item in enumerate(operations,1):
         kind = item["op"]
-        ch = stage(item["path"])
+        name=relative(item["path"])
         if kind == "replace":
-            old, new = item["old"].encode(), item["new"].encode()
-            if old and ch.before and old not in ch.before and b"\r\n" in ch.before:
-                old = old.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
-                new = new.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
-            if not old or ch.before is None or ch.before.count(old) != 1:
-                raise Notice("局部替换需要现有文件中唯一的原文。")
-            ch.before.decode("utf-8-sig")
-            if b"\0" in ch.before:
-                raise Notice("局部替换仅支持文本文件。")
-            ch.after = ch.before.replace(old, new, 1)
-        elif kind == "write":
+            if name not in replacements:
+                stage(name)
+                replacements[name]=[]
+            replacements[name].append((index,item))
+            continue
+        ch = stage(name)
+        if kind == "write":
             ch.after = item["text"].encode()
         elif kind in ("delete", "move"):
             if ch.before is None:
@@ -247,6 +393,9 @@ def prepare(root, operations):
                 dest.after = ch.before
         else:
             raise Notice("未知文件变更类型。")
+    for ch in changes:
+        if ch.path in replacements:
+            ch.after=replace_segments(ch.before,replacements[ch.path])
     changes = [ch for ch in changes if ch.before != ch.after]
     if any(ch.after is not None and len(ch.after)>MAX_FILE for ch in changes):
         raise Notice("修改稿超过单文件大小限制。")

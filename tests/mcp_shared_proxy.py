@@ -1,6 +1,3 @@
-"""Shared proxy state, credential separation, pinned CONNECT and direct mode.
-Pass live to list Microsoft Learn tools through a test proxy restricted to that single TLS service.
-"""
 import base64
 import ipaddress
 import json

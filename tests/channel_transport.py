@@ -1,4 +1,3 @@
-"""Transport-level tests using recorded protocol shapes and in-memory peers."""
 import os
 import sys
 import tempfile

@@ -1,4 +1,3 @@
-"""Real offline dependency-cache persistence and separation by workspace."""
 import os
 from pathlib import Path
 import sys
@@ -26,6 +25,14 @@ def main(folder):
     run(first, "Set-Content C:/deps/proof local-tool")
     assert run(first,"Get-Content C:/deps/proof") == "local-tool"
     assert run(second,"Test-Path C:/deps/proof") == "False"
+    sent=[]
+    def progress(**fields):
+        if "ready" in fields.get("output","") and not sent:
+            job.input("test input")
+            sent.append(True)
+    with terminal.context(str(second),1,progress) as job:
+        failed=terminal.execute(job,second,{"shell":'Write-Output ready; $line=[Console]::ReadLine(); Write-Output $line; exit 7'},timeout=45)
+        assert failed["exit_code"]==7 and sent and "test input" in failed["output"],failed
     assert not list(first.iterdir()) and not list(second.iterdir())
     print("PASS fresh offline Windows VMs: registered tool persisted only in its own workspace cache")
 

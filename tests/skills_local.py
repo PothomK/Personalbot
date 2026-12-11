@@ -1,4 +1,3 @@
-"""Local skill snapshots, package import atomicity, and scope changes."""
 import io
 import json
 import os
@@ -27,8 +26,6 @@ def run(tmp):
             return
         raise AssertionError("Expected the operation to be rejected")
 
-    # Upgrade a pre-global database and ensure the old workspace rows cannot
-    # resurrect a later global disable on restart.
     with sqlite3.connect(":memory:") as legacy:
         legacy.execute("create table skills(name text primary key,source text)")
         legacy.execute("insert into skills values('guide','local')")
@@ -76,7 +73,6 @@ def run(tmp):
         storage.move_topic(c,first,str(other))
     denied(lambda:skills.invocations(scope,"$tutorial help"))
     denied(lambda:skills.dispatch("skills_enable",context))
-    # A colliding service must roll back all newly staged skills in the same package.
     servers = {"docs":{"url":"https://learn.microsoft.com/api/mcp"}}
     with storage.db() as c:
         extensions.install_servers(c,servers)

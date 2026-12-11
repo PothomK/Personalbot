@@ -1,4 +1,3 @@
-"""Exercise the shipped catalog, real credential vault and public/runtime split."""
 import json
 import os
 import secrets
@@ -59,7 +58,6 @@ def exercise(tmp):
             pass
         else:
             raise AssertionError("retired preset allowed a new connection")
-        # Seed the same persisted record that the pre-curation catalog created.
         with patch.dict(mcp_catalog.CATALOG, {preset: ("原预设", "原简介")}):
             ident = get("mcp_connect", preset=preset, values=values)
         saved_row = next(r for r in get("mcp_catalog")["presets"] if r["name"] == preset)
@@ -93,7 +91,6 @@ def exercise(tmp):
             cfg = mcp_catalog.runtime(item)
             assert check(cfg) and secret in cfg["_redactions"]
             if cfg["type"] == "stdio":
-                # wsb.exe only receives the fixed guest bridge invocation.
                 with patch.object(terminal, "launcher", return_value="wsb.exe"):
                     job = terminal.Job(None, None)
                     assert secret not in str(terminal.guest_exec(job, terminal.GUEST_BRIDGE))

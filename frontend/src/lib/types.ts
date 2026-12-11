@@ -1,4 +1,3 @@
-// App catalog contracts copied from nanobot webui/src/lib/types.ts (MIT).
 export type RuntimeSurface = "browser" | "native";
 
 export interface RuntimeCapabilities {

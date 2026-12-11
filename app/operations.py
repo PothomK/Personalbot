@@ -1,5 +1,5 @@
-"""Workspace tool orchestration. Only the browser can redeem a pending approval."""
 import os
+import hmac
 import json
 import io
 import zipfile
@@ -8,17 +8,19 @@ import secrets
 import stat
 import tempfile
 import threading
+import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import terminal
 from file_policy import change_risk, command_risks, credential_path, lost_paths
-from project import Notice
-from storage import db, topic
-from workspace import Change, commit, pinned_directory, prepare, relative, root_identity, snapshot_file
+from project import Notice, number
+from storage import LAST_TURN, change_history, change_range, db, insert_turn, topic
+from workspace import Change, commit, pinned_directory, prepare, relative, restore_change, root_identity, snapshot_file
 
 EDIT = {"type":"function","function":{"name":"edit_files","description":
-    "Submit all intended edits together. replace uses unique literal old/new, write uses text, move uses to, delete uses path.",
+    "Submit up to 32 edits together. replace uses literal old/new. Multiple replacements per file must match unique, "
+    "non-overlapping original spans. write uses text, move uses to, delete uses path. Other operations require distinct paths.",
     "parameters":{"type":"object","properties":{"operations":{"type":"array","items":{"type":"object",
     "properties":{k:{"type":"string"} for k in ("op","path","old","new","text","to")},
     "required":["op","path"],"additionalProperties":False}}},"required":["operations"],"additionalProperties":False}}}
@@ -30,16 +32,29 @@ SHELL = {"type":"function","function":{"name":"run_terminal","description":
 
 pending = {}
 lock = threading.Lock()
-# These are reproducible/transient artifacts or repository administration data.
+restore_key=secrets.token_bytes(32)
 OMIT = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+class TurnStopped(Notice):
+    pass
 
 class Scope:
     def __init__(self, row):
         self.tid, self.root, self.epoch = row["id"], row["root"], row["epoch"]
         self.identity = root_identity(self.root) if self.root else None
         self.losses = set()
+        self.attempt=None
+
+    def owns_attempt(self,c,*,allow_stopping=False):
+        if not self.attempt:
+            return True
+        row=c.execute("select requested from turn_control where turn=? and attempt=? and topic=?",
+                      (*self.attempt,self.tid)).fetchone()
+        return row is not None and (allow_stopping or not row["requested"])
 
     def check(self, c, write=False):
+        if not self.owns_attempt(c):
+            raise TurnStopped("本轮已请求停止。")
         row = topic(c, self.tid)
         if row["root"] != self.root or row["epoch"] != self.epoch or row["archived"]:
             raise Notice("话题的工作区或权限已变化，本次工具操作已停止。")
@@ -47,6 +62,15 @@ class Scope:
             raise Notice("当前话题尚未关联项目。")
         if self.root and self.identity != root_identity(self.root):
             raise Notice("工作区目录已更换，请重新选择。")
+
+    @contextmanager
+    def read_files(self):
+        with pinned_directory(self.root):
+            with db() as c:
+                self.check(c)
+            yield
+            with db() as c:
+                self.check(c)
 
     @contextmanager
     def guard(self, write=False):
@@ -96,6 +120,31 @@ def approval(scope, event, save, kind, changes=(), **details):
             pending.pop(token, None)
         event.pop("card",None)
 
+def existing_guide(root):
+    for name in ("AGENTS.override.md","AGENTS.md"):
+        try:
+            (Path(root)/name).lstat()
+        except FileNotFoundError:
+            continue
+        return name
+    return None
+
+def create_guide(scope,text,event,save):
+    change=Change("AGENTS.md",None,None,text.encode())
+    event.update(tool="edit_files",path=change.path)
+    with scope.guard(write=True) as access:
+        if existing_guide(scope.root):
+            raise Notice("工作区已有项目约定，请重新查看。")
+    if access=="read":
+        approval(scope,event,save,"edit",[change],purpose="新建 AGENTS.md，后续对话会载入其中的项目约定。")
+    event.update(status="running",effect=True)
+    save()
+    with scope.guard(write=True):
+        if existing_guide(scope.root):
+            raise Notice("审批期间出现了项目约定，已取消新建。")
+        commit(scope.root,[change])
+    event.update(changes=[change.preview(record=True)],status="done")
+
 def edit(scope, args, event, save):
     ops = args["operations"]
     for attempt in range(3):
@@ -116,7 +165,7 @@ def edit(scope, args, event, save):
                 if attempt==2 or "重新生成差异" not in str(exc):
                     raise
                 event["detail"] = "文件已变化，请核对重新生成的差异。"
-    event.update(changes=[ch.preview() for ch in changes],effect=bool(changes))
+    event.update(changes=[ch.preview(record=True) for ch in changes],effect=bool(changes))
     return {"changed":[ch.path for ch in changes]}
 
 def snapshot(root, destination=None):
@@ -170,7 +219,7 @@ def writeback(scope,event,save,changes):
             try:
                 commit(scope.root,selected)
                 scope.losses.update(lost_paths(selected))
-                event["changes"] = [ch.preview() for ch in selected]
+                event["changes"] = [ch.preview(record=True) for ch in selected]
                 return [ch.path for ch in selected]
             except Notice as exc:
                 if attempt==2 or "重新生成差异" not in str(exc):
@@ -194,6 +243,76 @@ def check_idle(c, tid):
                    for ev in json.loads(row[0])):
         raise Notice("终端任务仍在进行。请先停止、完成审批或等待任务结束。")
 
+
+def restore_file(c,tid,args,*,apply=False):
+    from webtools import redact_links
+    row=topic(c,tid)
+    epoch=args.get("epoch")
+    root=row["root"]
+    if not root or row["archived"] or type(epoch) is not int or row["epoch"]!=epoch:
+        raise Notice("工作区或权限已变化，请重新打开改动。")
+    check_idle(c,tid)
+    if c.execute("select 1 from turns where topic=? and status='running'",(tid,)).fetchone():
+        raise Notice("请等本轮结束后再还原文件。")
+    if c.execute("select 1 from followups where topic=? and held!=1",(tid,)).fetchone():
+        raise Notice("请先处理待发队列，再还原文件。")
+    first=number(args.get("first"),1,LAST_TURN)
+    last=number(args.get("last"),first,LAST_TURN)
+    batch="paths" in args
+    raw=args.get("paths") if batch else [args.get("path")]
+    if not isinstance(raw,list) or not 1<=len(raw)<=32 or batch and "path" in args:
+        raise Notice("请选择 1 至 32 个文件进行还原。")
+    paths=[relative(name) for name in raw]
+    if len(set(path.casefold() for path in paths))!=len(paths):
+        raise Notice("同一文件只能还原一次。")
+    detail=(change_range(c,tid,epoch,first,last) if first!=last else
+            change_history(c,tid,epoch,"",LAST_TURN,last))
+    records={path:[] for path in paths}
+    for item in detail["changes"]:
+        if item["path"] in records:
+            records[item["path"]].append(item)
+    count=sum(map(len,records.values()))
+    if count>500 or sum(len(item.get("diff") or "") for group in records.values() for item in group)>8*1024*1024:
+        raise Notice("变更记录过大，请缩小还原范围。")
+    with pinned_directory(root):
+        changes,previews=[],[]
+        total=0
+        for path in paths:
+            try:
+                change=restore_change(root,path,records[path])
+            except Notice as exc:
+                raise Notice(f"「{path}」{exc}" if batch else str(exc)) from None
+            total+=len(change.before or b"")+len(change.after or b"")
+            if total>16*1024*1024:
+                raise Notice("本批还原前后的内容超过 16 MiB，请减少文件数量。")
+            preview=change.preview(record=True)
+            if "after_hash" not in preview or redact_links(preview)!=preview or change_risk([change]):
+                raise Notice("此变更涉及敏感内容或高风险操作，无法从历史直接还原。")
+            changes.append(change)
+            previews.append(preview)
+        losses=[change.path for change in changes if change.after is None or change.before and not change.after]
+        confirm_losses=losses if batch and len(paths)>1 else []
+        latest=c.execute("select max(id) from turns where topic=?",(tid,)).fetchone()[0]
+        identity=(tid,epoch,root,root_identity(root),first,last,latest,batch,
+                  [change.version for change in changes],previews)
+        token=hmac.digest(restore_key,repr(identity).encode(),"sha256").hex()
+        if not apply:
+            if batch:
+                return dict(changes=previews,token=token,count=count,confirm_losses=confirm_losses)
+            return dict(change=previews[0],token=token,count=count)
+        expected=args.get("token")
+        if not isinstance(expected,str) or not expected.isascii() or not hmac.compare_digest(expected,token):
+            raise Notice("还原预览已过期，请重新核对差异。")
+        if confirm_losses and args.get("confirm_losses")!=confirm_losses:
+            raise Notice("请先核对并确认将被删除或清空的文件。")
+        span=str(first) if first==last else f"{first} 至 {last}"
+        target=f"「{paths[0]}」" if len(paths)==1 else f"{len(paths)} 个文件"
+        turn=insert_turn(c,tid,f"还原第 {span} 轮对{target}的改动","restore","done")
+        event=dict(tool="edit_files",status="done",effect=True,changes=previews)
+        c.execute("update turns set events=? where id=?",(json.dumps([event],ensure_ascii=False),turn))
+        c.execute("update topics set touched=? where id=?",(time.time_ns(),tid))
+        commit(root,changes,on_applied=c.commit)
+        return True
 
 def approve_chat_files(scope, changes, event, save):
     if scope.root:
@@ -330,7 +449,6 @@ def _shell(scope, args, event, save, skill_files):
             after = {k:v for k,v in after.items()
                      if k.split("/",1)[0].casefold() != ".personalbot-skills"}
     changes = []
-    # NTFS is usually case-insensitive. Reject ambiguous collisions.
     names = {}
     for name in sorted(baseline.keys() | after.keys()):
         key = name.casefold()

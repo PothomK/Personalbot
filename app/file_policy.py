@@ -1,4 +1,3 @@
-"""Approval decisions shared by project tools and sandbox writeback."""
 import re
 from collections import Counter
 from pathlib import PureWindowsPath
@@ -31,7 +30,8 @@ def credential_request(text):
 
 def credential_material(text):
     return bool(re.search(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|"
-                          r"(?:api[_-]?key|password|access[_-]?token|client[_-]?secret)\s*[:=]\s*[\"']?[^\s\"']{5,}",text,re.I))
+                          r"(?:api[_-]?key|password|access[_-]?token|client[_-]?secret)[\"']?\s*[:=]\s*"
+                          r"(?:\"[^\"\r\n]{5,}|'[^'\r\n]{5,}|[^\s\"']{5,})",text,re.I))
 
 def external_risk(text):
     return credential_request(text) or bool(re.search(
@@ -40,7 +40,6 @@ def external_risk(text):
 
 
 def command_risks(text):
-    # Registered CLI invocations quote each executable and argument separately.
     words = text.replace("'", "").replace('"', "")
     return [reason for pattern, reason in (
         (_DESTRUCTIVE, "可能成批删除数据或丢弃未提交修改"),
@@ -75,7 +74,6 @@ def change_risk(changes, previous_losses=()):
             added = "\n".join(line for line in ch.after.decode("utf8","replace").splitlines() if line not in before)
             if _SECURITY.search(added) or _DESTRUCTIVE.search(added):
                 return "将保存可能删除数据或更改安全设置的脚本"
-    # Moving ordinary files preserves the data under a new name.
     lost = lost_paths(changes)
     if lost and len(lost.union(previous_losses)) > 1:
         return "本轮将删除或清空多个文件"

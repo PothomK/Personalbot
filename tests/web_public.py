@@ -1,4 +1,3 @@
-"""Offline regressions for public HTTP boundaries, disclosures and evidence labels."""
 import json
 import socket
 import sqlite3
@@ -65,7 +64,11 @@ class PublicTests(unittest.TestCase):
 
     def test_source_aware_approval(self):
         with sqlite3.connect(":memory:") as c:
-            c.executescript("""create table turns(id integer,topic integer,source_root text,events text,question text);
+            c.row_factory = sqlite3.Row
+            c.executescript("""create table topics(id integer,root text); insert into topics values(8,null);
+                create table channel_topics(topic integer,instance integer,chat text);
+                create table memory_pages(owner text,area text,body text);
+                create table turns(id integer,topic integer,source_root text,events text,question text);
                 create table attachments(turn integer); create table prefs(text text);
                 insert into turns values(1,8,null,'[]','比较 Rust 的异步库');""")
             scope = SimpleNamespace(root=None, tid=8)

@@ -1,4 +1,3 @@
-"""Exercise A/B/C sidebar selection and process restart in the actual Windows release."""
 import json
 import os
 from contextlib import contextmanager
@@ -11,6 +10,7 @@ import urllib.request
 
 from attachment_flow import Chrome
 from browser_flow import connect, wait
+from local_session import browser_url
 from release_upgrade import digest, release
 
 
@@ -19,16 +19,18 @@ def browser(url, profile):
     chrome = Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe"
     process = subprocess.Popen([
         str(chrome), "--headless=new", "--no-first-run", "--disable-background-networking",
-        "--window-size=1400,1000", "--remote-debugging-port=0", "--user-data-dir="+str(profile), url,
+        "--window-size=1400,1000", "--remote-debugging-port=0", "--user-data-dir="+str(profile), "about:blank",
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         port = wait(lambda: (profile/"DevToolsActivePort").read_text().splitlines()[0])
         def page():
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list") as response:
-                expected = url.split("#", 1)[0].rstrip("/") + "/"
-                return next((tab for tab in json.load(response) if tab["url"] == expected), None)
+                return next((tab for tab in json.load(response) if tab["type"]=="page" and tab["url"]=="about:blank"), None)
         with connect(wait(page)["webSocketDebuggerUrl"], proxy=None) as ws:
             chrome_tab = Chrome(ws)
+            navigation=chrome_tab.call("Page.navigate",url=url)
+            if navigation.get("errorText"):
+                raise AssertionError("Workbench navigation failed: "+navigation["errorText"])
             wait(lambda: chrome_tab.js("!!document.querySelector('.topic-row [aria-current]')"))
             yield chrome_tab
     finally:
@@ -37,8 +39,6 @@ def browser(url, profile):
 
 
 def fixture(api, data, project, other):
-    # Seed distinct histories in a disposable database. All topic creation,
-    # selection, rendering and persistence use the real application.
     api("settings", provider="自定义", model="fixture", base="http://127.0.0.1:1/v1")
     result = {}
     with sqlite3.connect(data/"Personalbot/personalbot.db") as c:
@@ -97,7 +97,9 @@ def exercise(package, temp):
         with release(package,temp/f"install-{phase}",data) as (api,url):
             if phase==0:
                 ids = fixture(api,data,project,other)
-            with browser(url,temp/f"chrome-{phase}") as tab:
+            signed = (temp/f"install-{phase}/Personalbot/app/ui_auth.py").exists()
+            entry = browser_url(url,data/"Personalbot") if signed else url
+            with browser(entry,temp/f"chrome-{phase}") as tab:
                 if phase==0:
                     expected = order(tab)
                     assert len(expected["groups"])==2

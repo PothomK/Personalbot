@@ -6,7 +6,7 @@
 
 .markdown-answer > :first-child { margin-top: 0; }
 .markdown-answer > :last-child { margin-bottom: 0; }
-.markdown-answer :is(p, ul, ol, blockquote, .md-code-block, .md-table) { margin: .75em 0; }
+.markdown-answer :is(p, ul, ol, blockquote, .md-code-block, .md-table-block, .md-table) { margin: .75em 0; }
 .markdown-answer :is(h1, h2, h3, h4, h5, h6) { line-height: 1.35; margin: 1.25em 0 .45em; }
 .markdown-answer h1 { font-size: 1.45em; }
 .markdown-answer h2 { font-size: 1.25em; }
@@ -31,27 +31,124 @@
   border-radius: 8px;
   overflow: hidden;
 }
+.markdown-answer .md-code-block { overflow:clip; }
 .markdown-answer .md-code-tools {
+  position:sticky;
+  top:calc(-1 * var(--chat-padding,0px));
+  z-index:1;
   display: flex;
+  flex-wrap:wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1em;
-  padding: .35em .8em;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  gap: .35em .65em;
+  padding: .35em .65em;
+  background: color-mix(in srgb, currentColor 6%, var(--canvas));
   font-size: .85em;
 }
 .markdown-answer .md-code-tools button { flex: none; padding: .18em .55em; }
+.md-code-actions { display:inline-flex; align-items:center; gap:.4em; flex-wrap:wrap; margin-left:auto; }
+.md-code-language,.md-code-fold span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+:is(#chat,#documentBody) .md-code-tools .md-code-fold {
+  display:flex;align-items:center;gap:.45em;max-width:100%;min-width:0;flex:0 1 auto;
+  padding:.18em .3em;background:transparent;border:0;color:inherit;font-size:inherit;
+}
+.md-code-fold small {color:var(--muted);white-space:nowrap;font-size:.95em}
+.md-code-fold::before {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);margin:-3px 3px 0 0;flex:none}
+.md-code-fold[aria-expanded=false]::before {transform:rotate(-45deg);margin-top:0}
+.md-code-tools:has([aria-expanded=false]) button[aria-pressed] {display:none}
+@media (max-width:480px) {
+  :is(#chat,#documentBody) .md-code-tools {font-size:12px;gap:4px;padding:4px 6px}
+  :is(#chat,#documentBody) .md-code-tools button {font-size:12px;padding:4px 5px}
+  :is(#chat,#documentBody) .md-code-tools .md-code-fold {padding:4px 1px;gap:4px}
+}
+.markdown-answer pre.wrap-code { white-space:pre-wrap; overflow-wrap:anywhere; }
+.md-code-block pre code span {display:inline}
+.syntax-keyword {color:light-dark(#694287,#ceb7f1)}
+#source [class^="syntax-"],#reviewDisk [class^="syntax-"] {display:inline}
+#source mark [class^="syntax-"] {color:inherit}
+.syntax-literal {color:light-dark(#824a18,#f1c28f)}
+.syntax-string {color:light-dark(#28613c,#a7d7ae)}
+.syntax-comment {color:light-dark(#52625a,#a1aea9)}
+.syntax-name {color:light-dark(#1b547c,#a8cef2)}
+.syntax-field {color:light-dark(#70572b,#dfcaa0)}
+.md-code-actions button[aria-pressed=true] { color:var(--mint); }
 .markdown-answer pre {
+  font:14px/1.65 Consolas, "Microsoft YaHei UI", monospace;
   padding: .75em 1em;
   margin: 0;
   overflow-x: auto;
   white-space: pre;
   overflow-wrap: normal;
 }
-.markdown-answer .md-table { overflow-x: auto; }
-.markdown-answer table { width: 100%; border-spacing: 0; font-size: .95em; }
-.markdown-answer :is(td, th) { padding: .4em .7em; text-align: start; }
-.markdown-answer .md-align-center { text-align: center; }
-.markdown-answer .md-align-right { text-align: right; }
-.markdown-answer th { background: color-mix(in srgb, currentColor 6%, transparent); }
-.markdown-answer td { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.markdown-answer pre code {font:inherit}
+.markdown-answer .md-table {overflow-x:auto}
+.markdown-answer .md-table-block .md-table {margin:0}
+.md-table-tools {
+  display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;position:sticky;
+  top:calc(-1 * var(--chat-padding,0px));z-index:1;
+  padding:.25rem 0 .4rem;background:var(--canvas);font-size:.82em;color:var(--muted);
+}
+.md-table-tools span {margin-right:auto;white-space:nowrap}
+.md-table-tools button {padding:.22em .55em;font-size:inherit;color:var(--text)}
+:is(.markdown-answer,#tableReader) table {width:max-content;min-width:100%;border-spacing:0;font-size:.95em}
+:is(.markdown-answer,#tableReader) :is(td,th) {
+  padding:.4em .7em;text-align:start;vertical-align:top;min-width:4em;max-width:min(25em,60vw);overflow-wrap:anywhere;
+}
+:is(.markdown-answer,#tableReader) .md-align-center {text-align:center}
+:is(.markdown-answer,#tableReader) .md-align-right {text-align:right}
+:is(.markdown-answer,#tableReader) th {background:color-mix(in srgb,currentColor 6%,transparent)}
+:is(.markdown-answer,#tableReader) td {border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+#tableReader[open] {
+  display:flex;flex-direction:column;gap:12px;width:min(1120px,96vw);height:88dvh;
+  overflow:hidden;max-height:96dvh;
+}
+#tableReader h2 {margin:0;font-size:18px}
+#tableReader :is(.table-filter,footer) {display:flex;align-items:center;gap:10px}
+#tableReader footer {justify-content:flex-end;flex-wrap:wrap;margin-top:auto}
+#tableFilter {min-width:0;flex:1}
+#tableCount {font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+#tableEmpty {text-align:center}
+#tableViewport {overflow:auto;min-height:0;overscroll-behavior:contain;border:1px solid var(--edge);border-radius:7px;line-height:1.55}
+#tableViewport th {position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--text) 7%,var(--surface))}
+#tableViewport :is(td,th) {min-width:5.8em;max-width:min(40em,65vw);white-space:pre-wrap}
+#tableViewport :is(td,th):first-child {position:sticky;left:0;max-width:min(21em,32vw)}
+#tableViewport td:first-child {background:var(--surface);z-index:1}
+#tableViewport th:first-child {z-index:3}
+#tableViewport tbody tr:hover td {background:var(--control-fill)}
+#tableViewport .table-match {box-shadow:inset 0 0 0 2px var(--mint)}
+#markdownReader[open] {display:flex;flex-direction:column;gap:12px;overflow:hidden;width:min(940px,96vw);
+  height:min(900px,92dvh);padding:clamp(14px,2.4vw,28px);max-height:96dvh}
+#markdownReader header {display:flex;align-items:center;gap:8px}
+#documentTitle {min-width:0;flex:1;font-size:16px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#documentSections {width:min(38%,320px);min-width:0;margin:0}
+#markdownReader header :is(button,select) {font-size:13px;padding:6px 10px}
+#documentBody {min-height:0;flex:1;line-height:1.75;overflow:auto;overflow-wrap:anywhere;
+  padding:8px clamp(6px,3vw,40px) 24px;overscroll-behavior:contain;font-size:var(--reading-prose,15px);--chat-padding:8px}
+#documentBody:focus {outline:none}
+#documentBody p {color:inherit}
+#documentBody .md-local {display:inline;color:var(--mint);border:0;background:transparent;text-decoration:underline;
+  text-underline-offset:.2em;font:inherit;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#documentBody .md-table-tools {background:var(--surface)}
+#documentBody a {color:var(--mint)}
+#documentStatus {color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#documentStatus:empty {display:none}
+@media (max-width:600px) {
+  #markdownReader[open] {height:96dvh;max-width:96vw;gap:8px;padding:12px}
+  #markdownReader header {flex-wrap:wrap}
+  #documentSections {order:1;width:100%}
+  #markdownReader header button {padding:5px 7px}
+  #documentTitle {font-size:14px}
+  #documentBody {padding-inline:2px}
+}
+@media (max-width:480px) {
+  #tableReader[open] {padding:12px;height:96dvh;gap:9px;font-size:14px}
+  #tableReader button {padding:6px 8px;font-size:13px}
+  #tableReader footer {gap:6px}
+  #chat .md-table-tools {font-size:12px;gap:4px}
+}
+@media (max-height:430px) {
+  #tableReader[open] {height:96dvh;padding:9px;gap:6px;overflow:auto}
+  #tableReader button,#tableFilter {font-size:13px;padding:4px 7px}
+  #tableViewport {min-height:80px}
+}

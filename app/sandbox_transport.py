@@ -1,8 +1,3 @@
-"""HTTPS CONNECT over two per-task files. The guest VM always has networking disabled.
-
-The host opens both handles before VM startup and pins a validated public address
-for each approved connection. No guest-supplied strings are opened as host paths.
-"""
 import base64
 import contextlib
 import json
@@ -15,10 +10,11 @@ import time
 
 
 class Channel:
-    def __init__(self, source, dest):
+    def __init__(self, source, dest, *, guest_reply=None):
         self.source, self.dest = source, dest
         self.lock = threading.Lock()
         self.stopped = threading.Event()
+        self.guest_reply = guest_reply
 
     def send(self, ident, kind, data=""):
         packet = json.dumps([ident, kind, data]).encode() + b"\n"
@@ -32,7 +28,13 @@ class Channel:
         while not self.stopped.is_set():
             part = self.source.readline(32768)
             if not part:
-                self.stopped.wait(.02)
+                if self.stopped.wait(.05 if self.guest_reply else .02):
+                    break
+                if self.guest_reply:
+                    offset=self.source.tell()
+                    self.source.close()
+                    self.source=self.guest_reply.open("rb",buffering=0)
+                    self.source.seek(offset)
                 continue
             if self.source.tell() > 256 * 1024 * 1024:
                 raise ValueError("Proxy transfer limit")
@@ -133,9 +135,10 @@ def host_proxy(control, report):
 def guest_proxy():
     import itertools
     ids, streams = itertools.count(), {}
-    source = Path(r"C:\PBInput\reply").open("rb", buffering=0)
+    reply=Path(r"C:\PBInput\reply")
+    source = reply.open("rb", buffering=0)
     dest = Path(r"C:\PBReport\connect").open("ab", buffering=0)
-    channel = Channel(source, dest)
+    channel = Channel(source, dest,guest_reply=reply)
     threading.Thread(target=dispatch, args=(channel, streams), daemon=True).start()
 
     class Handler(socketserver.StreamRequestHandler):

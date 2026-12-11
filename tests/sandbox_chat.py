@@ -1,4 +1,3 @@
-"""Check sandbox onboarding and lazy execution through the shipping chat UI."""
 import argparse
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -79,6 +78,7 @@ def check(root, package, require_ready=False):
                 $('model').value='fixture'; $('configForm').requestSubmit()""")
             wait(lambda: js("$('testResult').textContent.includes('已保存')"))
             js("$('settingsBack').click()")
+            js("$('question').value='你好'; $('question').dispatchEvent(new Event('input'))")
             assert js("state.sandbox.state === 'unchecked' && !$('send').disabled")
             wait(lambda: js("!!$('terminalStatus').querySelector('button')"))
             assert "检查沙盒设置" in js("$('terminalStatus').textContent")
@@ -97,6 +97,7 @@ def check(root, package, require_ready=False):
             wait(lambda: js("state.turns.length===2 && state.turns[1].status !== 'running'"), 180)
             if js("state.sandbox.state === 'failed'"):
                 assert not require_ready, js("state.sandbox.reason")
+                js("$('question').value='还可以聊天吗'; $('question').dispatchEvent(new Event('input'))")
                 assert js("state.turns[1].status === 'error' && !$('send').disabled")
                 if not package:
                     assert js("state.sandbox.setup_action === 'features'")

@@ -1,4 +1,3 @@
-"""The shipping terminal must reject requests before chat qualification."""
 from pathlib import Path
 import sys
 import tempfile

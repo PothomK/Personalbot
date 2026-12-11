@@ -1,9 +1,3 @@
-"""Windows integration probes for registration, workspace grants and three MCP transports.
-
-Run with argument 'vm' for the real Windows Sandbox isolation backend, or 'sdk' for
-official Python SDK interoperability on loopback (the SDK is a test dependency).
-All profiles and projects belong to this run.
-"""
 import argparse
 from contextlib import contextmanager
 import json
@@ -18,7 +12,6 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-# A local protocol fixture that reads the copied project from the guest filesystem.
 GUEST = """
 import json
 import sys
@@ -100,7 +93,6 @@ def exercise(mode, project):
             pass
         else:
             raise AssertionError("unmentioned tool was invoked")
-        # Approve in a read-only topic through the same one-time token used by the WebUI.
         event = {}
         def approve():
             if "card" in event:
@@ -169,8 +161,6 @@ def exercise(mode, project):
         (project/"server.py").write_text(GUEST, encoding="utf-8")
         (project/"sample.txt").write_text("stdio guest verified", encoding="ascii")
         check_mcp("isolated-stdio", {"command":"python", "args":["server.py"]}, "inspect_sample", {}, "stdio guest verified")
-        # The program receives vault-backed env in the guest while the host
-        # process and the public extension state retain only opaque references.
         import hashlib
         guest_value = secrets.token_urlsafe(32)
         digest = hashlib.sha256(guest_value.encode()).hexdigest()
@@ -189,7 +179,6 @@ def exercise(mode, project):
         import skills
         name = "bundled-service"
         service_config = {"command":"python", "args":["skills/demo/server.py"]}
-        # This command and its sibling import only exist in the independent plugin copy.
         manifest = {"skills":["skills/demo"],"mcpServers":{name:service_config}}
         bundle = {
             "plugin.json": json.dumps(manifest),

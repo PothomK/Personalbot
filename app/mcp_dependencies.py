@@ -1,4 +1,3 @@
-"""Prepare local preset packages in a workspace's isolated Windows Sandbox cache."""
 from pathlib import Path
 import secrets
 import shlex

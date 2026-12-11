@@ -1,4 +1,3 @@
-"""Text transports adapted from nanobot 149d2b8. See vendor/nanobot-LICENSE.txt."""
 import base64
 import hashlib
 import json

@@ -1,8 +1,3 @@
-"""Formal WebUI flow from an MCP catalog row to an approved chat tool call.
-
-By default use a real loopback MCP SDK server. --live selects Microsoft Learn.
-The model is scripted. Source-mode tests stub the unrelated sandbox preflight. --package verifies the standalone ZIP.
-"""
 import argparse
 import json
 import os
@@ -59,7 +54,6 @@ def exercise(tmp, live, package):
         threading.Thread(target=model.serve_forever, daemon=True).start()
         server.dispatch("settings", {"provider":"自定义","model":"fixture","base":f"http://127.0.0.1:{model.server_port}/v1"})
         name, wanted = ("microsoft-learn","microsoft_docs_search") if live else ("fixture-docs","echo")
-        # Import a plugin-style connection so the default test requires no internet.
         if fixture:
             server.dispatch("ext_import", {"servers":{name:fixture}})
         import terminal

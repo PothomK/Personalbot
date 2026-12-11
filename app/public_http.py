@@ -1,4 +1,3 @@
-"""Bounded HTTP GETs for public web tools. Validate and pin every redirect hop."""
 import errno
 import http.client
 import ipaddress
@@ -38,20 +37,16 @@ def public_addresses(host, port):
         raise Notice("公开地址未解析到可用 IP。")
     for _, _, _, _, addr in addresses:
         ip = ipaddress.ip_address(addr[0])
-        # Embedded IPv4 and transition addresses may route to a private IPv4 peer.
         if (not ip.is_global or ip.is_multicast or
                 (ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo
                                       or ip in ipaddress.ip_network("64:ff9b::/96")
                                       or ip in ipaddress.ip_network("64:ff9b:1::/48")))):
             raise Notice("已阻止访问本机、内网或保留网络地址。")
-        # A workstation can itself have a globally routable address. A local
-        # bind detects it even when that adapter is absent from hostname DNS.
         family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
         with socket.socket(family, socket.SOCK_STREAM) as local:
             try:
                 local.bind((str(ip), 0))
             except OSError as exc:
-                # WSAEADDRNOTAVAIL / EADDRNOTAVAIL mean the IP is not assigned.
                 if exc.errno not in (errno.EADDRNOTAVAIL, 10049):
                     raise Notice("无法验证目标与本机网络接口的边界。") from None
             else:
@@ -97,7 +92,6 @@ def get(url, *, headers=None, limit=2_000_000, allow_redirects=True, truncate=Fa
                 outgoing = {"User-Agent": "Mozilla/5.0 (compatible; Personalbot/3.0)", "Accept-Encoding": "identity"}
                 if headers:
                     outgoing.update(headers)
-                # Explicit Host works for HTTP and HTTPS, including non-default ports.
                 authority = "[" + host + "]" if ":" in host else host
                 if port != (443 if p.scheme == "https" else 80):
                     authority += ":" + str(port)

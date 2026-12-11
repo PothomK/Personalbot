@@ -1,4 +1,3 @@
-"""Actual file/SQLite effects with a simulated approval click and guest process."""
 import os
 import sys
 import tempfile

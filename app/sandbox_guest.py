@@ -1,4 +1,3 @@
-"""Entry point executed exclusively inside a disposable Windows Sandbox VM."""
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 CONTROL = Path(r"C:\PBInput")
 REPORT = Path(r"C:\PBReport")
@@ -42,10 +42,10 @@ def probe(outside, role):
         subprocess.run([str(PYTHON), "-I", __file__, "child", outside], check=True)
 
 
-def collect():
+def collect(exit_code=0):
     total = count = 0
     with (REPORT/"results").open("wb") as out:
-        out.write(b"PBW1")
+        out.write(struct.pack("<4sI",b"PBW2",exit_code & 0xffffffff))
         for folder, dirs, names in os.walk(WORK):
             for name in dirs + names:
                 path = Path(folder) / name
@@ -71,13 +71,10 @@ def collect():
 
 def run():
     req = json.loads((CONTROL/"request.json").read_text("utf-8"))
-    # The application distribution is shared read-only. Executables and pip
-    # shims have a stable guest path, including after a VM is discarded.
     shutil.copytree(RUNTIME, PYTHON.parent)
     if not PYTHON.exists():
         shutil.copyfile(PYTHON.with_name("pythonw.exe"), PYTHON)
     shutil.copyfile(PYTHON, PYTHON.with_name("python3.exe"))
-    # Each per-app interpreter keeps its private installed packages in Lib.
     pth, = PYTHON.parent.glob("python*._pth")
     wheel = next(PYTHON.parent.glob("pip-*.whl"), None)
     paths = ["python312.zip", ".", "Lib/site-packages"]
@@ -87,8 +84,6 @@ def run():
     pth.write_text("\n".join(paths) + "\n", "utf-8")
     shutil.copytree(BASELINE, WORK)
     if "probe" in req:
-        # Exercise the same shell, interpreter, stdout and result transport as
-        # the first real command. Only Personalbot's synthetic paths enter it.
         outside = req["probe"].replace("'", "''")
         req["shell"] = ("& C:\\PBTools\\python.exe -I C:\\PBInput\\sandbox_guest.py parent '" + outside
                         + "'\nif ($LASTEXITCODE) {exit $LASTEXITCODE}\nGet-Content -LiteralPath baseline")
@@ -101,6 +96,11 @@ def run():
         sys.path.insert(0, str(CONTROL))
         from sandbox_transport import guest_proxy
         env["HTTPS_PROXY"] = guest_proxy()
+        if wheel and not env.get("SSL_CERT_FILE"):
+            certs=PYTHON.parent/"public-roots.pem"
+            with zipfile.ZipFile(wheel) as packaged:
+                certs.write_bytes(packaged.read("pip/_vendor/certifi/cacert.pem"))
+            env["SSL_CERT_FILE"]=str(certs)
     if "shell" in req:
         script = PYTHON.parent/"task.ps1"
         script.write_text("$ErrorActionPreference='Stop'\n[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)\n"
@@ -125,23 +125,26 @@ def run():
         proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=out,
                                 stderr=subprocess.STDOUT if "shell" in req else subprocess.DEVNULL)
         def forward():
-            with (CONTROL/"stdin").open("rb", buffering=0) as src:
-                while proc.poll() is None:
+            offset=0
+            while proc.poll() is None:
+                with (CONTROL/"stdin").open("rb",buffering=0) as src:
+                    src.seek(offset)
                     data = src.read(8192)
-                    if data:
-                        try:
-                            proc.stdin.write(data)
-                            proc.stdin.flush()
-                        except OSError:
-                            break
-                    else:
-                        time.sleep(.05)
+                if data:
+                    offset+=len(data)
+                    try:
+                        proc.stdin.write(data)
+                        proc.stdin.flush()
+                    except OSError:
+                        break
+                else:
+                    time.sleep(.1)
         writer = threading.Thread(target=forward, daemon=True)
         writer.start()
         code = proc.wait()
         writer.join(timeout=1)
         if "shell" in req:
-            collect()
+            collect(code)
         return code
 
 

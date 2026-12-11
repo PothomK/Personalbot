@@ -1,4 +1,3 @@
-"""Exercise three private conversations with real SQLite/Agent and deterministic transport/model doubles."""
 import json
 import os
 from pathlib import Path
@@ -103,7 +102,7 @@ def exercise(tmp):
         with db() as c:
             c.execute("update channel_requests set next_try=? where mid='f1'",(time.time()+600,))
         until(lambda:all(any(item[0]==mid for item in sent) for mid in ("g2","w2")))
-        initialize()  # crash after completed turn, before successful delivery
+        initialize()
         with db() as c:
             c.execute("update channel_requests set next_try=0 where mid='f1'")
         ch.receive(1,w("f1","!external"))

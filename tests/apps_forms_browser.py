@@ -1,4 +1,3 @@
-"""Exercise the catalog and editable MCP forms through the shipped WebUI in Chrome."""
 import argparse
 import base64
 import json
@@ -128,7 +127,6 @@ def exercise(tmp, captures):
         fill("panel().querySelector('textarea')", json.dumps(config))
         click("byText('保存')")
         until("document.querySelectorAll('[role=dialog]').length === 0")
-        # There is a mode toggle and a separate submit button.
         js("""[...panel().querySelectorAll('button')].filter(b=>b.textContent.trim()==='导入').at(-1).click()""")
         while True:
             event = json.loads(tab.ws.recv(timeout=6))

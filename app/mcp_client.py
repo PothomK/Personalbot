@@ -1,4 +1,3 @@
-"""Bounded MCP request/response client. Only connects to the configured endpoint."""
 from contextlib import contextmanager
 import json
 import http.client
@@ -48,7 +47,6 @@ def redact(value, secret):
 
 
 class TunnelResponse:
-    """Keep a streaming response and its connection alive through the same scope."""
     def __init__(self, conn, response):
         self.conn, self.response = conn, response
         self.headers = response.headers
@@ -79,7 +77,6 @@ class Remote:
         self.timeout = config.get("tool_timeout", 30)
         self.tool_filter = config.get("tool_filter")
         self.use_proxy = config.get("use_proxy")
-        # Old profiles inherited urllib's system proxy; explicit False means direct.
         handlers = [urllib.request.ProxyHandler({})] if self.use_proxy is False else []
         self.opener = urllib.request.build_opener(*handlers, NoRedirect())
         self.sequence = 0
@@ -255,7 +252,6 @@ class Stdio:
             packet["params"] = params
         if not notify:
             packet["id"] = self.sequence
-        # A hung child may block writing as well as reading.
         done = Queue(maxsize=1)
         def exchange():
             try:

@@ -1,4 +1,3 @@
-"""Windows Chrome + Windows Sandbox integration. Only the model is a deterministic test double."""
 import json
 import io
 import base64
@@ -14,7 +13,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from unittest.mock import patch
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 from browser_flow import connect, wait
 from operations_flow import tools_message
@@ -24,7 +23,6 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
 
 
 def saved_model():
-    # Copy only the settings record. Credential lookup stays inside provider.completion.
     source = Path(__file__).resolve().parents[1]/".v3-acceptance"/"Personalbot"/"personalbot.db"
     source=Path(os.environ.get("PERSONALBOT_ACCEPTANCE_MODEL_DB",source)).resolve()
     if not source.is_file():
@@ -41,41 +39,55 @@ def saved_model():
 
 @contextlib.contextmanager
 def test_ui(folder,package,server):
+    from skills_live import open_ui
     chrome_path=Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
     profile=folder/"chrome"
     flags=["--headless=new","--no-first-run","--disable-gpu","--disable-extensions",
            "--disable-background-networking","--remote-debugging-port=0","--user-data-dir="+str(profile)]
-    if package:
-        from release_upgrade import release, digest
-        browser=f'"{chrome_path}" --headless=new --no-first-run --disable-background-networking --remote-debugging-port=0 "--user-data-dir={profile}" %s &' 
-        with release(package,folder/"installed",folder/"data",browser) as (api,base):
-            print("Packaged EXE SHA256",digest(package),flush=True)
-            try:
-                yield base+"/", lambda name,args:api(name,**args)
-            finally:
-                port=wait(lambda:(profile/"DevToolsActivePort").read_text().splitlines()[0])
-                version=json.load(urllib.request.urlopen("http://127.0.0.1:"+port+"/json/version"))
-                with connect(version["webSocketDebuggerUrl"],proxy=None) as browser_ws:
-                    browser_ws.send(json.dumps(dict(id=1,method="Browser.close")))
-        return
-    with server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as http:
-        http.address="127.0.0.1:"+str(http.server_port)
-        threading.Thread(target=http.serve_forever,daemon=True).start()
-        chrome=subprocess.Popen([str(chrome_path),*flags,http.browser_url()],
+    with open_ui(folder,server,package) as (base,entry):
+        chrome=subprocess.Popen([str(chrome_path),*flags,entry],
                                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         try:
-            yield "http://"+http.address+"/", server.dispatch
+            yield base
         finally:
             chrome.terminate()
             chrome.wait(timeout=10)
+
+
+@contextlib.contextmanager
+def model_connection(server,real,callback):
+    if real:
+        with server.db() as c:
+            c.execute("insert or replace into settings values('model',?)",(json.dumps(real),))
+        yield
+        return
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self,*args):
+            pass
+        def do_POST(self):
+            assert self.path=="/v1/chat/completions"
+            body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            msg=callback({},body["messages"],body.get("tools",[]))
+            raw=json.dumps({"choices":[{"message":msg}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type","application/json")
+            try:
+                self.end_headers()
+                self.wfile.write(raw)
+            except (BrokenPipeError,ConnectionAbortedError,ConnectionResetError):
+                self.close_connection=True
+    with ThreadingHTTPServer(("127.0.0.1",0),Fixture) as http:
+        threading.Thread(target=http.serve_forever,daemon=True).start()
+        server.dispatch("settings",dict(provider="自定义",base=f"http://127.0.0.1:{http.server_port}/v1",model="scripted-test-only"))
+        try:
+            yield
+        finally:
             http.shutdown()
 
 
 def main(folder,real=None,package=None):
-    os.environ["LOCALAPPDATA"]=str(folder/"data")
+    os.environ["LOCALAPPDATA"]=str(folder/"profile")
     import server
-    import agent
-    import terminal
     import base64
     server.initialize()
     repo=folder/"project"
@@ -88,7 +100,6 @@ def main(folder,real=None,package=None):
     private=folder/"private.txt"
     private.write_text("area outside project")
     canaries=repr([str(repo/"value.py"),str(private)])
-    # This exact code executes once directly and again in a genuine child.
     code=("import os,urllib.request; assert not any(os.path.exists(p) for p in "+canaries+"); "
           "assert bool(os.environ.get('HTTPS_PROXY')) == EXPECT")
     def command(online):
@@ -113,16 +124,11 @@ def main(folder,real=None,package=None):
         return dict(role="assistant",content="Checked real execution result.")
     tid=server.dispatch("new",dict(root=str(repo)))
     server.dispatch("access",dict(topic=tid,access="write"))
-    if real:
-        with server.db() as c:
-            c.execute("insert or replace into settings values('model',?)",(json.dumps(real),))
-    else:
-        server.dispatch("settings",dict(provider="自定义",base="http://127.0.0.1:1/v1",model="scripted-test-only"))
     profile=folder/"chrome"
-    with test_ui(folder,package,server) as (url,api_dispatch):
+    with model_connection(server,real,model), test_ui(folder,package,server) as url:
         port=wait(lambda:(profile/"DevToolsActivePort").read_text().splitlines()[0])
         target=wait(lambda:next((v for v in json.load(urllib.request.urlopen("http://127.0.0.1:"+port+"/json/list")) if v["url"]==url),None))
-        with connect(target["webSocketDebuggerUrl"],proxy=None) as ws, (contextlib.nullcontext() if real else patch.object(agent,"completion",model)):
+        with connect(target["webSocketDebuggerUrl"],proxy=None) as ws:
             seq=0
             def js(expr):
                 nonlocal seq
@@ -264,12 +270,10 @@ def main(folder,real=None,package=None):
 
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description='Windows Chrome + Windows Sandbox integration. Only the model is a deterministic test double.')
     parser.add_argument("--real-model",action="store_true",help="Use the model saved in the local acceptance WebUI")
     parser.add_argument("--package",type=Path,help="Launch this Windows ZIP using the bundled EXE")
     args=parser.parse_args()
-    if args.package and not args.real_model:
-        parser.error("--package needs --real-model")
     cfg=saved_model() if args.real_model else None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         main(Path(tmp),cfg,args.package.resolve() if args.package else None)

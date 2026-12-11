@@ -15,7 +15,6 @@
 }
 
 .workspace-info { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-bottom: 1px solid #d6e0e4; }
-.workspace-info #root { border: 0; }
 #terminalStatus { min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: #526b76; }
 nav { width: clamp(212px, 21vw, 300px); }
 nav h2, #archiveSection summary { font-size: 12px; color: #b9cbd0; letter-spacing: .08em; }
@@ -36,9 +35,9 @@ nav section { margin-bottom: 2px; }
 .topic-row:hover > .more, .topic-row:focus-within > .more { opacity: 1; }
 @media (hover: none) { .topic-row > .more { opacity: 1; } }
 .group-path { padding: 0 8px 5px 31px; font-size: 11px; overflow-wrap: anywhere; color: #bfd2d7; }
-#topicMenu, #addMenu { background: white; color: #253e48; border: 1px solid #c3d1d6; border-radius: 9px; padding: 5px; box-shadow: 0 6px 20px #122a3826; }
-#topicMenu { position: fixed; inset: auto; margin: 0; }
-#topicMenu button, #addMenu button, #recentWorkspaces button { display: block; width: 100%; border: 0; text-align: left; white-space: nowrap; }
+.header-menu, #topicMenu, #addMenu { background: white; color: #253e48; border: 1px solid #c3d1d6; border-radius: 9px; padding: 5px; box-shadow: 0 6px 20px #122a3826; }
+.header-menu, #topicMenu { position: fixed; inset: auto; margin: 0; }
+.header-menu button, #topicMenu button, #addMenu button, #recentWorkspaces button { display: block; width: 100%; border: 0; text-align: left; white-space: nowrap; }
 #recentWorkspaces button { white-space: normal; overflow-wrap: anywhere; background: #f4f8f8; margin-bottom: 6px; }
 #recentWorkspaces:not(:empty) { margin-bottom: 18px; max-height: 45vh; overflow: auto; }
 #access { width: auto; flex-shrink: 0; font-size: 13px; background: white; }
@@ -57,7 +56,6 @@ nav section { margin-bottom: 2px; }
   #topicNavigation .brand, #topicNavigation section, #topicNavigation details, #topicNavigation footer { flex-shrink: 0; }
   #topicNavigation button, #topicNavigation summary { min-height: 44px; }
   #topicNavigation .more, #topicNavigation .group-add { width: 44px; }
-  #topicNavigation footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #openTopicNav, #closeTopicNav { display: block; width: auto; flex-shrink: 0; min-height: 44px; font-size: 14px; }
   #closeTopicNav { border: 1px solid #627580; }
   body > main { min-height: 0; }

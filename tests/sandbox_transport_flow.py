@@ -1,4 +1,3 @@
-"""Exercise the host/guest result format and public-only network broker without a VM."""
 import base64
 import json
 from pathlib import Path
@@ -55,7 +54,7 @@ def test_results(work, report):
     with (report/"results").open("r+b") as stream:
         assert terminal.read_results(stream) == {"sample.bin": (b"\x00\xff", None)}
         stream.seek(0)
-        stream.write(b"PBW1" + struct.pack("<II", 5, 1) + b"../abX" + bytes(8))
+        stream.write(b"PBW2" + struct.pack("<III", 0, 5, 1) + b"../abX" + bytes(8))
         stream.truncate()
         try:
             terminal.read_results(stream)

@@ -1,4 +1,3 @@
-"""Install catalog apps in the selected workspace's Windows Sandbox dependency directory."""
 import hashlib
 import json
 import os
@@ -58,7 +57,6 @@ def catalog(a):
 
 
 def command_for(app, action, slot, prefix):
-    """Use alternating fixed slots. A failed upgrade never replaces the active program."""
     entry = app["command"]
     bundled = app["strategy"] == "bundled"
     base = rf"C:\deps\personalbot-cli-{prefix}"

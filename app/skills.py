@@ -1,4 +1,3 @@
-"""Preview immutable skill files before installing. No installer or skill code runs here."""
 import base64
 import io
 import json
@@ -95,7 +94,6 @@ def unpack(blob, selection=None):
 
 
 def download(url, limit):
-    # These URLs are constructed exclusively from fixed HTTPS hosts and validated slug components.
     req = urllib.request.Request(url, headers={"User-Agent":"Personalbot/3"})
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as res:

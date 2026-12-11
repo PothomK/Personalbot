@@ -1,4 +1,3 @@
-"""Upgrade a disposable copy of the current packaged V4 profile to the chat edition."""
 from pathlib import Path
 import tempfile
 import sys
@@ -18,7 +17,10 @@ def exercise(folder, old, new):
         previous = api("state",topic=tid)
     with release(new,folder/"new",data) as (api,url):
         current = api("state",topic=tid)
-        assert current["prefs"]==previous["prefs"] and current["topics"]==previous["topics"]
+        assert current["prefs"]==previous["prefs"]
+        for before,after in zip(previous["topics"],current["topics"],strict=True):
+            assert all(after[k]==v for k,v in before.items())
+            assert after["pinned"]==before.get("pinned",0)
         before,after = previous["turns"][0],current["turns"][0]
         assert all(after[k]==v for k,v in before.items()) and after["origin"]=="local"
         with browser(browser_url(url,data/"Personalbot"),folder/"chrome") as tab:

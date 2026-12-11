@@ -2,7 +2,6 @@ import animate from "tailwindcss-animate";
 import typography from "@tailwindcss/typography";
 import plugin from "tailwindcss/plugin";
 
-/** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
   content: ["./entry.tsx", "./*.tsx", "./src/**/*.{ts,tsx}"],
@@ -15,7 +14,6 @@ export default {
       },
     },
     extend: {
-      // Text roles own their metrics; reading preferences never change the rem grid.
       fontSize: {
         ui: ["0.8125rem", { lineHeight: "1.25rem", fontWeight: "400" }],
         "ui-label": ["0.75rem", { lineHeight: "1.125rem", fontWeight: "500" }],
@@ -156,11 +154,7 @@ export default {
       const textEntrySelector =
         'textarea, [contenteditable], input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="image"])';
       addUtilities({ ".rounded-full": { cornerShape: "round" } });
-      // Revealing controls on emulated hover can consume the first Safari
-      // tap. Keep these sidebar hover effects on hover-capable pointers.
       addVariant("media-hover", "@media (hover: hover)");
-      // Gate non-text-entry focus rings on keyboard navigation modality so
-      // Shift+click, Escape, and shortcuts after pointer clicks stay quiet.
       addVariant(
         "focus-visible",
         `&:focus-visible:where(:root:not([data-focus-modality="pointer"]) *, ${textEntrySelector})`,

@@ -1,8 +1,3 @@
-"""nanobot MCP presets and field materialization adapted to Personalbot's vault.
-
-Catalog, field projection and target mapping are from nanobot (MIT), commit
-149d2b8514f52066b38706ba83f2be16f90c1830. See vendor/nanobot-LICENSE.txt.
-"""
 import json
 import re
 import secrets
@@ -21,8 +16,6 @@ VENDOR = Path(__file__).parent / "vendor"
 PRESETS = {row["name"]: row for row in json.loads((VENDOR / "nanobot-mcp-presets.json").read_text("utf-8"))}
 ZH = json.loads((VENDOR / "nanobot-mcp-zh.json").read_text("utf-8"))
 
-# Keep upstream definitions intact: saved connections still resolve their
-# credential fields, package, and tool filters from the preset they were given.
 PRESETS["brave-search-http"] = {
     "name": "brave-search-http", "display_name": "Brave Search", "category": "web",
     "description": "连接自托管的 Brave 搜索服务", "transport": "streamableHttp",
@@ -34,11 +27,6 @@ PRESETS["brave-search-http"] = {
     "requires": "已启动 Brave Search MCP 的 HTTP 模式，并在服务端配置 Brave API 密钥",
 }
 
-# Reviewed for the transport, authentication and dependencies Personalbot can
-# provide. The original visible summary must fit 48 characters; the explicitly
-# requested remote GitHub integration has a shorter Chinese summary here.
-# The shipped client failed OAuth discovery for monday (TLS) and WordPress.com
-# (HTTP 403) in release checks; both retain their original saved definitions.
 CATALOG = {
     "github-remote": ("开发者工具", "管理 GitHub 仓库、议题和拉取请求"),
     "exa": ("开发者工具", "搜索网页并提取正文"),
@@ -207,7 +195,6 @@ def connect(a):
             existing = {} if changed_endpoint else previous
             fresh = require_fields(fields, existing, a.get("values", {}))
             server = p["server"]
-            # A user-specific endpoint is kept as the visible connection destination.
             if item and item.get("url"):
                 server = dict(server, url=item["url"])
             cfg = safe_config(p["name"], server, fields, fresh)

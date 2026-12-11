@@ -1,4 +1,3 @@
-"""Check normal launch, file effects, approvals and fail-closed terminal on the packaged runtime."""
 import ctypes
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,7 +38,6 @@ def exercise(package, temp):
         base=f"http://127.0.0.1:{http.server_port}"+Fixture.route
         chrome=Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
         profile=temp/"chrome"
-        # Direct only this test EXE's browser launch into a disposable, headless Chrome profile.
         browser=f'"{chrome}" --headless=new --no-first-run --disable-background-networking --remote-debugging-port=0 "--user-data-dir={profile}" %s &'
         project=temp/"project"
         project.mkdir()

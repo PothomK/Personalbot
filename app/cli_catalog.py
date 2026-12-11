@@ -1,6 +1,3 @@
-"""CLI-Anything registry sources and entry normalization adapted from nanobot
-(vendor/nanobot-LICENSE.txt). Only fixed, supported install strategies reach the guest.
-"""
 import json
 import re
 import shlex
@@ -21,7 +18,6 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}", re.ASCII | re.I)
 PACKAGE = re.compile(r"(?:@[a-z0-9][a-z0-9_.-]*/)?[a-z0-9][a-z0-9_.-]*", re.ASCII | re.I)
 PIP_SOURCE = re.compile(r"git\+https://github\.com/[\w.-]+/[\w.-]+(?:@[\w./-]+)?(?:#subdirectory=[\w./-]+)?", re.ASCII)
 
-# Useful without a registry connection. Bundled entries only check the selected image.
 STARTERS = [
     dict(name="python", display_name="Python", entry_point="python3", package_manager="bundled",
          description="在项目副本中分析数据、检查脚本。", requires="沙盒随附的 Python 3",
@@ -117,7 +113,6 @@ def bundled_catalog():
 
 def entries(c):
     result = {row["name"]: normalize(row, "Personalbot") for row in STARTERS}
-    # Some public entries only override the description of a harness entry.
     raw = {}
     for source in SOURCES:
         cached = c.execute("select value from settings where name=?", ("cli-catalog:" + source,)).fetchone()

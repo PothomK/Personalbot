@@ -61,7 +61,6 @@ function ToastViewport({ children, surface = "global" }: { children: ReactNode; 
     const visibilityTree: HTMLElement[] = [];
     if (!viewport) return;
     for (let node: HTMLElement | null = viewport; node; node = node.parentElement) visibilityTree.push(node);
-    // Radix dialogs/sheets hide the surrounding tree; inactive remote hosts are inert.
     const update = () => setHostHidden(document.visibilityState === "hidden" || visibilityTree.some((node) => (
       node.getAttribute("aria-hidden") === "true" || node.hasAttribute("inert")
     )));
@@ -83,7 +82,6 @@ function ToastViewport({ children, surface = "global" }: { children: ReactNode; 
   </ToastHostContext.Provider>;
 }
 
-/** Place inside the positioned conversation panel, outside its scrolling transcript. */
 export function ThreadToastViewport({ children }: { children?: ReactNode }) {
   return <LocalToastViewport surface="thread">{children}</LocalToastViewport>;
 }
@@ -249,7 +247,6 @@ function TimedToast({ entry, finish, update, dismiss }: {
     onFocusChange={!persistent && entry.action ? setFocused : undefined} />;
 }
 
-/** A state-owned decision: it leaves the viewport when its owner unmounts, never on a timer. */
 export function PersistentToast({ details, ...notice }: Pick<ToastNotice, "message" | "tone" | "action" | "secondaryAction"> & {
   details?: { label: string; content: ReactNode };
 }) {
@@ -261,7 +258,6 @@ export function PersistentToast({ details, ...notice }: Pick<ToastNotice, "messa
 
 export function ToastProvider({ children, scopeKey }: { children: ReactNode; scopeKey?: string | null }) {
   const nextId = useRef(0);
-  // Late callbacks retain the old queue, not the new conversation's viewport.
   const live = useMemo(() => new Map<number, ToastEntry>(), [scopeKey]);
   const [, publish] = useReducer((version: number) => version + 1, 0);
   const update = useCallback((entry: ToastEntry, next: ToastNotice) => {
@@ -285,7 +281,6 @@ export function ToastProvider({ children, scopeKey }: { children: ReactNode; sco
     const entry = { ...notice, id: ++nextId.current, step: 0 };
     live.set(entry.id, entry);
     publish();
-    // A late acknowledgement cannot replace a notice the user already acted on.
     return { update: next => update(entry, next), dismiss: () => dismiss(entry) };
   }, [dismiss, live, update]);
   const finish = useCallback((entry: ToastEntry, reason: ToastFinishReason) => {

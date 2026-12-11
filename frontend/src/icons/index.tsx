@@ -1,5 +1,3 @@
-// Generated from webui/src/icons/svg/*.svg (16x16) and webui/src/icons/svg-24/*.svg (24x24).
-// See ICONS.md at the repository root for construction rules and update pipeline.
 import { createIcon } from "./factory";
 export type { IconComponent, IconProps } from "./factory";
 
@@ -170,7 +168,6 @@ export const Orbit = createIcon("orbit", <><circle cx="8" cy="8" r="2.1"/><path 
 export const Triangle = createIcon("triangle", <path d="M6.9 2.5C7.4 1.6 8.6 1.6 9.1 2.5L13.75 11C14.25 11.9 13.6 13.05 12.6 13.05H3.4C2.4 13.05 1.75 11.9 2.25 11L6.9 2.5Z"/>);
 export const Waves = createIcon("waves", <path d="M2 5C3.4 3.85 4.8 3.85 6.2 5C7.6 6.15 9 6.15 10.4 5C11.8 3.85 13.1 3.85 14 4.7M2 8.25C3.4 7.1 4.8 7.1 6.2 8.25C7.6 9.4 9 9.4 10.4 8.25C11.8 7.1 13.1 7.1 14 7.95M2 11.5C3.4 10.35 4.8 10.35 6.2 11.5C7.6 12.65 9 12.65 10.4 11.5C11.8 10.35 13.1 10.35 14 11.2" fill="none"/>);
 
-// Dedicated 24x24 large-size tier (used for 24px-28px standalone surfaces).
 export const ArchiveLargeIcon = createIcon("archive", <><path d="M18.88 3.75c0.58 0 0.87 0 1.1 0.08a1.5 1.5 0 0 1 0.94 0.94c0.08 0.23 0.08 0.53 0.08 1.1L21 5.88c0 0.58 0 0.87-0.08 1.1a1.5 1.5 0 0 1-0.94 0.94c-0.23 0.08-0.53 0.08-1.1 0.08L5.13 8c-0.58 0-0.87 0-1.11-0.08a1.5 1.5 0 0 1-0.94-0.94c-0.08-0.23-0.08-0.53-0.08-1.1L3 5.88c0-0.58 0-0.87 0.08-1.11a1.5 1.5 0 0 1 0.94-0.94c0.23-0.08 0.53-0.08 1.1-0.08Z"/><path d="M5 8V17.5C5 19.4 6.1 20.5 8 20.5H16C17.9 20.5 19 19.4 19 17.5V8"/><path d="M9.5 13.25H14.5" fill="none"/></>, { viewBox: "0 0 24 24" });
 export const ArchiveRestoreLargeIcon = createIcon("archive-restore", <><path d="M18.88 3.75c0.58 0 0.87 0 1.1 0.08a1.5 1.5 0 0 1 0.94 0.94c0.08 0.23 0.08 0.53 0.08 1.1L21 5.88c0 0.58 0 0.87-0.08 1.1a1.5 1.5 0 0 1-0.94 0.94c-0.23 0.08-0.53 0.08-1.1 0.08L5.13 8c-0.58 0-0.87 0-1.11-0.08a1.5 1.5 0 0 1-0.94-0.94c-0.08-0.23-0.08-0.53-0.08-1.1L3 5.88c0-0.58 0-0.87 0.08-1.11a1.5 1.5 0 0 1 0.94-0.94c0.23-0.08 0.53-0.08 1.1-0.08Z"/><path d="M5 8V17.5C5 19.4 6.1 20.5 8 20.5H16C17.9 20.5 19 19.4 19 17.5V8"/><path d="M12 17.25V11.75M9.25 14.5L12 11.75L14.75 14.5" fill="none"/></>, { viewBox: "0 0 24 24" });
 export const BotLargeIcon = createIcon("bot", <><path d="M14.38 6c2.36 0 3.54 0 4.4 0.53a3.6 3.6 0 0 1 1.19 1.19c0.53 0.87 0.53 2.04 0.53 4.4L20.5 12.88c0 2.36 0 3.54-0.53 4.4a3.6 3.6 0 0 1-1.19 1.19c-0.87 0.53-2.04 0.53-4.4 0.53L9.62 19c-2.36 0-3.54 0-4.4-0.53a3.6 3.6 0 0 1-1.19-1.19c-0.53-0.87-0.53-2.04-0.53-4.4L3.5 12.12c0-2.36 0-3.54 0.53-4.4a3.6 3.6 0 0 1 1.19-1.19c0.87-0.53 2.04-0.53 4.4-0.53Z"/><path d="M12 2.75V6M2 11.5V14M22 11.5V14" fill="none"/><circle cx="9" cy="12.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="15" cy="12.5" r="1.25" fill="currentColor" stroke="none"/></>, { viewBox: "0 0 24 24" });
@@ -186,7 +183,6 @@ export const PlugZapLargeIcon = createIcon("plug-zap", <><path d="M8.5 3.65V8.65
 export const PlusLargeIcon = createIcon("plus", <path d="M12 5V19M5 12H19" fill="none"/>, { viewBox: "0 0 24 24" });
 export const VideoLargeIcon = createIcon("video", <><path d="M9.74 6c1.83 0 2.75 0 3.42 0.41a2.8 2.8 0 0 1 0.93 0.93c0.41 0.67 0.41 1.59 0.41 3.42L14.5 13.24c0 1.83 0 2.75-0.41 3.42a2.8 2.8 0 0 1-0.93 0.93c-0.67 0.41-1.59 0.41-3.42 0.41L7.41 18c-1.83 0-2.75 0-3.42-0.41a2.8 2.8 0 0 1-0.93-0.93c-0.41-0.67-0.41-1.59-0.41-3.42L2.65 10.76c0-1.83 0-2.75 0.41-3.42a2.8 2.8 0 0 1 0.93-0.93c0.67-0.41 1.59-0.41 3.42-0.41Z"/><path d="M14.5 10.25L19.6 7.25C20.3 6.85 21 7.25 21 8.05V15.95C21 16.75 20.3 17.15 19.6 16.75L14.5 13.75V10.25Z"/></>, { viewBox: "0 0 24 24" });
 
-// Shared semantic aliases pointing to one canonical icon component.
 export const Search = SearchIcon;
 export const Archive = ArchiveIcon;
 export const Pencil = EditIcon;

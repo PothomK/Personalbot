@@ -1,4 +1,3 @@
-/* Personalbot's workspace controls around the nanobot Apps catalog. */
 body.pb-apps-open[data-scroll-locked] { overflow: hidden; overscroll-behavior: contain; }
 .pb-apps-open #extensionsDialog {
   display: flex;

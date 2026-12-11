@@ -1,4 +1,3 @@
-"""NTFS fixtures for write paths, held handles and multi-file compare-before-commit."""
 import os
 from pathlib import Path
 import subprocess

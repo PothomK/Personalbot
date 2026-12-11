@@ -1,8 +1,3 @@
-"""Personalbot public search and reading tools.
-
-Credential URL rules and Brave mapping adapted from nanobot
-(see vendor/nanobot-LICENSE.txt). Uses only the bundled Python runtime.
-"""
 import ctypes
 import hashlib
 import html
@@ -223,7 +218,6 @@ def _read(url, start=0):
         title = "".join(doc.title)
     if not text.strip():
         raise Notice("网页没有可读取的正文。")
-    # Keep tool replies within Personalbot's active-turn byte budget for CJK text.
     text = redact_links(text)
     if any(carries_credentials(s) for s in [url, *chain]):
         for s in [url, *chain]:
@@ -265,11 +259,12 @@ _LOCAL_MATERIAL = re.compile(
 
 
 def _local_context(c, scope, question, events):
-    # Earlier turns can survive a workspace transfer and rolling summarization.
-    # Inspect their origins and attachment/tool metadata, not just the current root.
     if scope.root or _LOCAL_MATERIAL.search(question) or any(e.get("tool") not in NAMES for e in events):
         return True
-    if c.execute("select 1 from prefs limit 1").fetchone():
+    import memory
+    owner,area = memory.scope(c,scope.tid)
+    if c.execute("select 1 from memory_pages where owner=? and area in (?,?) and body!='' limit 1",
+                 (owner,area,memory.PERSONAL)).fetchone():
         return True
     if c.execute("""select 1 from turns t where t.topic=? and
             (t.source_root is not null or exists(select 1 from attachments a where a.turn=t.id)
@@ -296,14 +291,10 @@ def _needs_approval(name, value, question, events, local_context=True):
         return True
     if not local_context and len(value) <= 240 and re.fullmatch(r"[\w .+#:,?()'’\-\u3000-\u303f]+", value):
         return False
-    # A prompt may contain pasted private source beside a request to look up a
-    # public phrase. Grant only the phrase explicitly designated for lookup.
     if len(value) <= 160 and (question.strip() == value or re.search(
             r"(?:搜索|查询|搜一下|检索|search(?: for)?|look up)\s*[：:「“\"']?\s*" +
             re.escape(value) + r"(?=$|[\s，。；;」”\"'])", question, re.I)):
         return False
-    # Names the user identifies in a public-documentation request are usable
-    # alongside standard search terms even when the topic also has local data.
     public_request = (not _LOCAL_MATERIAL.search(question)
                       and re.search(r"官方|公开|文档|documentation|\bofficial\b|\bdocs\b", question, re.I))
     def public_term(word):

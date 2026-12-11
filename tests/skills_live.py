@@ -1,8 +1,3 @@
-"""Opt-in Windows/Chrome integration test. Real marketplace, MCP and web services.
-
-By default ONLY the model is scripted. --configured-model uses an existing model
-configuration saved in the acceptance WebUI and the same user's credential vault.
-"""
 import argparse
 import base64
 from contextlib import contextmanager
@@ -61,10 +56,11 @@ def open_ui(tmp,server,package_path):
         subprocess.run([str(install/"Personalbot.exe"),"--no-browser"],cwd=tmp,env=env,check=True)
         profile = tmp/"profile/Personalbot"
         base = wait(lambda:(profile/"instance.txt").read_text())
+        headers = wait(lambda:api_headers(base,profile))
         try:
-            yield base+"/",browser_url(base,profile)
+            yield base+"/",wait(lambda:browser_url(base,profile))
         finally:
-            req = Request(base+"/api/quit",b"{}",api_headers(base,profile))
+            req = Request(base+"/api/quit",b"{}",headers)
             urlopen(req,timeout=5).close()
             wait(lambda:not (profile/"instance.txt").exists())
     else:
@@ -200,8 +196,6 @@ def exercise(tmp, configured, package_path=None):
                     assert turn["status"]=="done" and turn["answer"]
                     return turn
                 if configured:
-                    # A user can direct a small local model one step at a time. All tool
-                    # decisions and final prose come from the live model in the same chat.
                     turns = [chat("$project-docs 请调用 read_file，参数为 path='README.md', start=1, count=5。请按 README 说明项目的测试命令。")]
                     if "README.md#L1" not in turns[-1]["evidence"]:
                         turns.append(chat("请读取工作区根目录的 README.md。调用 read_file，唯一参数是 {\"path\":\"README.md\"}。"))

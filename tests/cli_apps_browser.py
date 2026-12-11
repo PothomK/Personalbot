@@ -1,4 +1,3 @@
-"""Exercise the CLI Apps catalog with Chrome, genuine UI confirmations, and Windows Sandbox."""
 import json
 import os
 from pathlib import Path

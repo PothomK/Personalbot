@@ -47,7 +47,7 @@
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
         }
-      } catch (_) { /* Redacted URLs are displayed as text. */ }
+      } catch (_) { }
       const position = source.start ? ' · 从第 '+(source.start+1)+' 个字符起' : '';
       details.append(link, element('div', source.method+position), element('pre', source.excerpt));
       block.append(details);

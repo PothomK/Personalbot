@@ -1,4 +1,3 @@
-// Compile the copied nanobot components into the two offline assets served by Personalbot.
 const fs = require("node:fs");
 const path = require("node:path");
 const esbuild = require("esbuild");
@@ -29,8 +28,6 @@ async function build() {
   const css = ["@tailwind base; @tailwind components; @tailwind utilities;",
     ...styles, bundledCss?.text ?? ""].join("\n");
   const sheet = await postcss([tailwind("./tailwind.config.js")]).process(css, { from: undefined });
-  // Radix menus and dialogs portal into document.body. Keep upstream's reset and
-  // utilities scoped to the open Apps surface so they cannot restyle normal chat.
   sheet.root.walkRules(rule => {
     if (rule.parent.type === "atrule" && rule.parent.name.endsWith("keyframes")) return;
     rule.selector = selectorParser(selectors => {
@@ -62,6 +59,8 @@ async function build() {
     } else throw new Error("Missing license for " + manifest.name);
     return manifest.name + " " + manifest.version + "\n" + terms;
   }).sort();
+  const mit = fs.readFileSync("../app/vendor/nanobot-LICENSE.txt", "utf8");
+  notices.push("loading.dev Ring\n" + mit.replace(/^Copyright.*$/m, "Copyright (c) 2026 Jakub Krehel"));
   fs.writeFileSync("../app/vendor/apps-third-party.txt", notices.join("\n\n"));
 }
 build().catch(error => { console.error(error); process.exitCode = 1; });

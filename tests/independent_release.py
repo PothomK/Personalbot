@@ -1,4 +1,3 @@
-"""Build and boot the release with official x64 Python 3.12 and no sibling checkout."""
 import hashlib
 import importlib.util
 import json
@@ -16,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "Personalbot-v3-Windows-x64.zip"
 
 
-def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False, weixin_release=False):
+def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False, weixin_release=False, memory_release=False, workbench_release=False):
     if sys.version_info[:2] != (3,12) or importlib.util.find_spec("nanobot"):
         raise RuntimeError("Run with official CPython 3.12 without the nanobot package.")
     src = tmp/"source"
@@ -38,6 +37,12 @@ def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False, 
     if weixin_release:
         flags = ["--weixin-release"]
         archive_name = "Personalbot-weixin-Windows-x64.zip"
+    if memory_release:
+        flags = ['--memory-release']
+        archive_name = 'Personalbot-memory-Windows-x64.zip'
+    if workbench_release:
+        flags = ['--workbench-release']
+        archive_name = 'Personalbot-workbench-Windows-x64.zip'
     subprocess.run([sys.executable,"-I","-S",str(src/"packaging/build.py"),*flags],cwd=src,env=env,check=True)
     with ZipFile(src/"dist"/archive_name) as z:
         assert not z.testzip()
@@ -78,9 +83,11 @@ def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False, 
             assert urlopen(url+asset,timeout=5).read()
         if weixin_release:
             assert 'id="scanWeixin"' in html and 'id="scanFeishu"' not in html and 'schedulePanel' not in html
-            assert api("channel_state",{}) == dict(accounts=[],peers=[],failed=[])
+            assert api("channel_state",{}) == dict(accounts=[],peers=[],paired=[],failed=[])
         state = api("state",{})
         tid = state["active"]
+        if memory_release:
+            assert api("memory_list",{"topic":tid})["names"][:3]==["SOUL.md","USER.md","MEMORY.md"]
         assert api("skills_list",{"topic":tid}) == []
         assert api("ext_state",{"topic":tid})["items"] == []
         assert any(p["name"] == "microsoft-learn" for p in api("ext_mcp_catalog",{})["presets"])
@@ -104,5 +111,5 @@ def test_release(tmp, apps_release=False, v4_preview=False, chat_release=False, 
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        test_release(Path(folder), "--apps-release" in sys.argv[1:], "--v4-preview" in sys.argv[1:], "--chat-release" in sys.argv[1:], "--weixin-release" in sys.argv[1:])
+        test_release(Path(folder), "--apps-release" in sys.argv[1:], "--v4-preview" in sys.argv[1:], "--chat-release" in sys.argv[1:], "--weixin-release" in sys.argv[1:], "--memory-release" in sys.argv[1:], "--workbench-release" in sys.argv[1:])
 

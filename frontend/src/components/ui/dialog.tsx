@@ -33,12 +33,6 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
-// The portal's presence ref must reach the animated content, not the plain
-// positioning wrapper; otherwise the wrapper unmounts before the exit finishes.
-// Auto margins center/bottom-align surfaces when they fit, but collapse to zero
-// when they overflow so the beginning of a tall dialog remains scrollable.
-// The overlay stays mounted for the content's presence lifetime, so its own
-// fade cannot remove the content before its exit cleanup/handoff completes.
 const DialogPositionedContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {

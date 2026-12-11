@@ -1,4 +1,3 @@
-"""Enforce the same browser login on dynamic requests in source and packaged servers."""
 import json
 import os
 from pathlib import Path

@@ -1,8 +1,3 @@
-"""Exercise two distinct Windows releases against the same disposable user data.
-
-Usage: python tests/release_upgrade.py <original-v1.zip> <new-v2.zip>
-Uses Chrome and the existing loopback-only scripted model. No cloud keys needed.
-"""
 import argparse
 from contextlib import contextmanager
 import ctypes
@@ -144,7 +139,7 @@ def exercise(old, new, root):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description='Exercise two distinct Windows releases against the same disposable user data.\n\nUsage: python tests/release_upgrade.py <original-v1.zip> <new-v2.zip>\nUses Chrome and the existing loopback-only scripted model. No cloud keys needed.\n')
     parser.add_argument("v1", type=Path)
     parser.add_argument("v2", type=Path)
     args = parser.parse_args()

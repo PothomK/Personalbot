@@ -1,6 +1,3 @@
-"""Windows E2E: isolated app data, headless Chrome, actual HTTP tools, scripted model.
-Run with Python and the websockets package. Optional argument: extracted Personalbot.exe.
-"""
 import ctypes
 import hashlib
 import secrets
@@ -66,7 +63,6 @@ def wait(fn, seconds=15):
     raise AssertionError("timed out: "+str(fn))
 
 def choose_native_directory(url, path):
-    """Drive the real SHBrowseForFolder dialog owned by this test's HTTP server."""
     from ctypes import wintypes as w
     address=url.removeprefix("http://")
     entries=subprocess.check_output(["netstat","-ano","-p","TCP"],text=True,errors="replace")
@@ -99,7 +95,6 @@ def choose_native_directory(url, path):
         return True
     user.EnumChildWindows(hwnd,find_edit,0)
     assert len(edits)==1,"expected an editable directory field"
-    # WM_SETTEXT is marshalled by Windows for the dialog's edit control.
     user.SendMessageW(w.HWND(edits[0]),0x000c,0,ctypes.c_wchar_p(str(path)))
     user.PostMessageW(hwnd,0x111,1,0)
 
@@ -162,7 +157,6 @@ def exercise(tmp):
             js("$('confirmDelete').click()")
             wait(lambda:js("active")!=initial)
             assert js("state.topics.length===1 && state.turns.length===0")
-            # The first selection uses Windows' native dialog. A later transfer uses recent directories.
             second=tmp/"other"/project.name
             second.mkdir(parents=True)
             (second/"README.md").write_text("unrelated file",encoding="utf8")
@@ -176,7 +170,7 @@ def exercise(tmp):
             assert js("!$('addMenu').hidden && $('addFile').textContent==='添加文件'")
             js("$('chooseWorkspace').click()")
             def destination(root):
-                js("Array.from($('recentWorkspaces').querySelectorAll('button')).find(b=>b.textContent==="+json.dumps(str(root))+").click()")
+                js("Array.from($('recentWorkspaces').querySelectorAll('button')).find(b=>b.dataset.root==="+json.dumps(str(root))+").click()")
             js("$('browse').click()")
             choose_native_directory(url,project)
             wait(lambda:js("$('root').textContent.includes('示例')"))
@@ -187,7 +181,8 @@ def exercise(tmp):
                 js("document.querySelectorAll('.cite')["+str(i)+"].click()")
                 wait(lambda:js("$('sourcePath').textContent.includes("+json.dumps(ref.split(':')[0])+")"))
                 assert "sample" in js("$('source').querySelector('.line').textContent")
-                assert "已完成" in js("$('chat').textContent")
+                js("document.querySelectorAll('.agent-activity').forEach(el=>el.open=true)")
+                wait(lambda:js("([...document.querySelectorAll('.agent-activity')].at(-1) || $('chat')).textContent.includes('已完成')"))
             (project/"main.py").write_text("# sample\nprint('edited on disk')",encoding="utf8")
             js("document.querySelectorAll('.cite')[1].click()")
             wait(lambda:js("$('source').textContent.includes('edited on disk')"))

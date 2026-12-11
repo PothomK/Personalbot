@@ -1,5 +1,42 @@
 #pendingFiles {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:0 1rem}
-#pendingFiles:not(:empty) {padding:.45rem 0}
+#topicFiles {width:min(600px,94vw);padding:clamp(12px,3vw,20px)}
+#topicFiles[open] {display:flex;flex-direction:column;max-height:88dvh;gap:12px}
+#topicFiles :is(header,footer,.topic-file-filters) {display:flex;align-items:center;gap:8px}
+#topicFiles header {justify-content:space-between}
+#topicFiles h2 {font-size:18px;margin:0}
+#topicFiles button {padding:5px 9px;font-size:13px}
+#topicFileQuery {flex:1;min-width:0}
+#topicFileSource {width:auto;max-width:45%;padding-inline:7px;font-size:13px}
+#topicFileList {overflow:auto;overscroll-behavior:contain;max-height:55dvh;scroll-padding-block:4px}
+.topic-file {display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) auto auto;gap:8px;padding:7px 3px}
+.topic-file+.topic-file {border-top:1px solid var(--edge)}
+.topic-file input {margin:0;width:17px;height:17px;cursor:pointer}
+.topic-file input:disabled {cursor:default}
+#topicFiles .topic-file-name {grid-column:2;min-width:0;text-align:left;display:grid;gap:3px;
+  background:transparent;border:0;padding:4px;font-size:14px}
+#topicFiles .topic-file-name:hover {background:var(--control-fill)}
+.topic-file-name strong {font-weight:550;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.topic-file-name small,#topicFileStatus {color:var(--muted);font-size:12px}
+#topicFiles footer {justify-content:flex-end;flex-wrap:wrap}
+#topicFiles footer:not(:has(button:not([hidden]))),#topicFileStatus:empty,#topicFileList:empty {display:none}
+#moreTopicFiles {margin-right:auto}
+@media(max-width:420px) {
+  .topic-file {gap:4px}
+  #topicFiles button {padding:5px 6px}
+  #topicFiles .topic-file-name {font-size:13px}
+  #topicFiles footer {gap:5px}
+  #topicFiles footer button {font-size:12px}
+}
+#pendingFiles:not(:empty) {max-height:min(24dvh,11rem);overflow:auto;padding:.45rem 0;align-content:flex-start}
+#pendingFiles .attachment-chip {min-width:0}
+#pendingFiles .attachment-chip[draggable=true] {cursor:grab}
+#pendingFiles .attachment-chip.drop-before {box-shadow:inset 3px 0 var(--mint)}
+#pendingFiles .attachment-chip.drop-after {box-shadow:inset -3px 0 var(--mint)}
+#pendingFiles .attachment-chip :is(.attachment-open,.missing-file,.image-chip,span) {min-width:0}
+#pendingFiles .attachment-chip :is(.attachment-open,.missing-file,span) {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere
+}
+#pendingFiles .attachment-chip button:last-child {flex:none}
 .attachment-chip {display:inline-flex;align-items:center;gap:.35rem;max-width:100%;padding:.15rem .35rem .15rem .6rem;border:1px solid #c6d5d0;border-radius:6px;background:#f3f7f5;font-size:.88rem}
 .attachment-chip span,.attachment-download {overflow-wrap:anywhere}
 .attachment-chip button {padding:.15rem .35rem;line-height:1;border:0;background:transparent}
@@ -7,3 +44,37 @@
 .attachment-links {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.35rem 0 .9rem}
 .attachment-download {font-size:.83rem;padding:.3rem .5rem;text-align:left}
 main.drop-files #composer {outline:2px dashed #397663;outline-offset:-2px}
+.attachment-chip .image-chip {display:inline-flex;align-items:center;gap:.4rem;text-align:left}
+.image-chip img {width:30px;height:30px;object-fit:cover;border-radius:3px}
+#attachmentPreview {width:min(800px,94vw);max-width:94vw;max-height:92dvh;padding:clamp(14px,3vw,22px)}
+#attachmentPreview[open]:has(#imageViewport:not([hidden])) {display:flex;flex-direction:column;
+  width:min(1080px,94vw);height:min(880px,90dvh)}
+#attachmentPreview header {display:flex;justify-content:space-between;align-items:center;gap:1rem}
+#attachmentPreview header button {flex:none}
+#attachmentTitle {font-size:1rem;overflow-wrap:anywhere;margin:0;line-height:1.5}
+#attachmentBar,#attachmentNav:not([hidden]),#attachmentOrder:not([hidden]),#imageControls:not([hidden]) {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#attachmentBar {margin:10px 0;justify-content:space-between}
+#attachmentMeta {margin-right:auto}
+#workspaceMediaActions:not([hidden]) {display:flex;flex-wrap:wrap;gap:6px}
+#attachmentPreview :is(#attachmentBar,#imageControls) button {padding:5px 9px;min-height:32px}
+#attachmentPreview output {font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
+#attachmentIndex {min-width:3em}
+#imageControls {justify-content:center;margin-top:12px}
+#imageScale {min-width:3.4em}
+#attachmentMeta,#attachmentStatus {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#imageViewport:not([hidden]) {display:flex;overflow:auto;background:light-dark(#edf0ef,#151719);border-radius:8px;
+  flex:1 1 auto;min-height:110px;overscroll-behavior:contain}
+#imageViewport.pan {cursor:grab}
+#imageViewport.pan:active {cursor:grabbing}
+#attachmentImage {flex:none;display:block;margin:auto;user-select:none;max-width:none;max-height:none;height:auto}
+#imageViewport.fit #attachmentImage {max-width:100%;max-height:100%;object-fit:contain}
+.attachment-item { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.3rem; max-width:100%; }
+.attachment-open { font-size:.88rem; max-width:100%; overflow-wrap:anywhere; text-align:start; }
+#attachmentText { width:100%; max-height:54dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:.7rem; }
+#attachmentPages:not([hidden]) { display:flex; gap:.4rem; }
+@media(max-width:420px) {
+  #attachmentBar:has(:is(#attachmentOrder,#workspaceMediaActions):not([hidden])) #attachmentMeta {flex-basis:100%}
+  #attachmentPreview #attachmentBar button {font-size:13px;padding-inline:7px}
+  #imageControls {gap:4px}
+  #attachmentPreview #imageControls button {font-size:13px;padding-inline:6px}
+}

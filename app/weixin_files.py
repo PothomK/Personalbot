@@ -1,4 +1,3 @@
-"""iLink file downloads adapted from nanobot 149d2b8 (vendor/nanobot-LICENSE.txt)."""
 import base64
 import ctypes
 import re
@@ -15,7 +14,6 @@ CDN = "https://novac2c.cdn.weixin.qq.com/c2c"
 
 
 def decrypt(data, encoded_key):
-    # iLink uses AES-128-ECB with PKCS#7 and sends either raw or hex key bytes in base64.
     try:
         key = base64.b64decode(encoded_key, validate=True)
         if re.fullmatch(b"[a-fA-F0-9]{32}", key):
@@ -26,12 +24,11 @@ def decrypt(data, encoded_key):
         raise Notice("微信附件密钥或文件数据不完整，请重新发送文件。")
     api = ctypes.windll.advapi32
     provider, handle = ctypes.c_void_p(), ctypes.c_void_p()
-    # PROV_RSA_AES, ephemeral context; import a PLAINTEXTKEYBLOB with CALG_AES_128.
     blob = struct.pack("<BBHII", 8, 2, 0, 0x660e, 16) + key
     if not api.CryptAcquireContextW(ctypes.byref(provider), None, None, 24, 0xf0000000):
         raise Notice("Windows 无法初始化微信附件解密。")
     try:
-        mode = ctypes.c_uint32(2)  # CRYPT_MODE_ECB
+        mode = ctypes.c_uint32(2)
         buf = ctypes.create_string_buffer(data, len(data))
         length = ctypes.c_uint32(len(data))
         if not (api.CryptImportKey(provider, blob, len(blob), None, 0, ctypes.byref(handle))

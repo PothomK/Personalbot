@@ -1,4 +1,3 @@
-"""Kill only the synthetic terminal owner and verify that its online guest expires."""
 import os
 from pathlib import Path
 import subprocess

@@ -1,6 +1,3 @@
-"""Catalog, one-time preview, workspace binding and failure recovery.
-Pass vm to also exercise the Windows Sandbox backend. vm-online adds a PyPI install.
-"""
 import json
 import os
 from pathlib import Path
@@ -116,7 +113,6 @@ def verify(folder, mode):
             def invoke_custom():
                 return extensions.execute(scope, alias, dict(args=["--help"], purpose="检测 CLI"), {}, lambda: None)
 
-            # Restart keeps the CLI registration. First use must qualify the current sandbox.
             with patch.dict(terminal.state, state="unchecked", id=""), \
                     patch.object(terminal, "probe", side_effect=Notice("测试复检失败")) as probe, \
                     patch.object(terminal, "run") as guest:
@@ -130,7 +126,6 @@ def verify(folder, mode):
                 probe.assert_called_once()
                 guest.assert_not_called()
 
-            # A different backend cannot reuse this workspace's verification receipt.
             with patch.object(terminal, "BACKEND", "fixture-next-backend"), \
                     patch.dict(terminal.state, state="passed", id="fixture-next-backend"):
                 item = api("state")["items"][0]

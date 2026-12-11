@@ -1,47 +1,417 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personalbot · 项目工作台</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/attachments.css"><link rel="stylesheet" href="/operations.css">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Personalbot · 项目工作台</title>
+<script src="/startup.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/attachments.css"><link rel="stylesheet" href="/operations.css">
 <link rel="stylesheet" href="/webtools.css"><link rel="stylesheet" href="/skills.css"><link rel="stylesheet" href="/apps.css"><link rel="stylesheet" href="/extensions.css">
 <link rel="stylesheet" href="/markdown.css"><link rel="stylesheet" href="/sidebar.css"><link rel="stylesheet" href="/settings.css">
-<script defer src="/marked.umd.js"></script><script defer src="/markdown.js"></script>
+<script defer src="/marked.umd.js"></script><script defer data-manual src="/prism.min.js"></script><script defer src="/markdown.js"></script>
 <script defer src="/attachments.js"></script><script defer src="/operations.js"></script><script defer src="/app.js"></script><script defer src="/webtools.js"></script><script defer src="/apps.js"></script><script defer src="/extensions.js"></script><script defer src="/terminal.js"></script><script defer src="/sidebar.js"></script><script defer src="/channels.js"></script><script defer src="/settings.js"></script></head><body>
 <nav id="topicNavigation" aria-label="对话侧栏">
-  <footer class="settings-rail"><button id="openSettingsMenu" aria-label="设置" title="设置" aria-controls="settingsPage"><span aria-hidden="true">⚙</span></button></footer>
   <div class="brand"><span><b>p/</b> Personalbot</span><button id="closeTopicNav" type="button">返回对话</button></div>
-  <button id="new">＋ 新建对话</button>
-  <section id="projectSection"><h2>工作区</h2><div id="projects"></div></section>
-  <section id="independentSection"><h2>独立对话</h2><div id="topics"></div></section>
-  <details id="archiveSection"><summary>已归档</summary><div id="archives"></div></details>
+  <div class="new-conversation">
+    <button id="new" type="button">＋ 新建对话</button>
+    <button id="newInWorkspace" type="button" title="在工作区新建对话" aria-label="在工作区新建对话" aria-haspopup="dialog" aria-controls="project"></button>
+  </div>
+  <button id="findTopic" type="button" aria-haspopup="dialog" aria-controls="topicFinder">搜索对话 <kbd>Ctrl K</kbd></button>
+  <div id="conversationList">
+    <section id="projectSection">
+      <h2><select id="topicView" aria-label="对话排列方式">
+        <option value="grouped">工作区</option><option value="recent">最近对话</option>
+      </select></h2>
+      <div id="projects"></div>
+    </section>
+    <section id="independentSection"><h2>独立对话</h2><div id="topics"></div></section>
+    <details id="archiveSection"><summary>已归档</summary><div id="archives"></div></details>
+  </div>
+  <footer>
+    <button id="openSettingsMenu" aria-controls="settingsPage"><span aria-hidden="true">⚙</span>设置</button>
+    <button id="unreadTopics" hidden aria-haspopup="dialog" aria-controls="topicFinder"></button>
+  </footer>
 </nav>
+<div id="sidebarWidth" role="separator" tabindex="0" aria-orientation="vertical" aria-label="侧栏宽度" aria-controls="topicNavigation" title="拖动调整侧栏宽度，双击还原"></div>
 <main>
-  <header><button id="openTopicNav" type="button" aria-expanded="false" aria-controls="topicNavigation">对话列表</button><span id="workspaceCrumb" hidden></span><h1 id="title" tabindex="-1">工作台</h1></header>
-  <div class="workspace-info"><p id="root"></p><div id="terminalStatus" role="status" hidden></div></div>
-  <section id="chat" aria-label="对话记录"></section>
+  <header>
+    <button id="toggleSidebar" type="button" aria-label="收起侧栏" title="收起侧栏" aria-expanded="true" aria-controls="topicNavigation"><span aria-hidden="true"></span></button>
+    <button id="openTopicNav" type="button" aria-label="对话列表" title="对话列表" aria-expanded="false" aria-controls="topicNavigation"><span aria-hidden="true"></span></button>
+    <button id="workspaceCrumb" type="button" hidden aria-haspopup="menu" popovertarget="workspaceAccess" aria-describedby="root"><span></span></button>
+    <h1 id="title" tabindex="-1">工作台</h1>
+    <div id="threadActions">
+      <button id="showQuestionIndex" type="button" hidden aria-controls="questionIndex" aria-haspopup="dialog">提问记录</button>
+      <button type="button" hidden id="showTopicFiles" aria-haspopup="dialog" aria-controls="topicFiles">对话文件</button>
+      <button type="button" hidden id="showChangeHistory" aria-haspopup="dialog" aria-controls="changeHistory">对话改动</button>
+    </div>
+    <button type="button" id="moreChatActions" aria-haspopup="menu" popovertarget="chatTools" aria-label="对话工具" title="对话工具">⋯</button>
+    <button id="showApprovals" type="button" hidden aria-controls="pendingApprovals" aria-haspopup="dialog"></button>
+  </header>
+  <div class="workspace-info">
+    <div id="terminalStatus" role="status" hidden></div><span id="syncStatus" role="status" hidden></span>
+  </div>
+  <div id="historyPageBar" role="navigation" aria-label="浏览历史消息" hidden>
+    <span>历史消息</span>
+    <button type="button" id="previousHistory">上一页</button>
+    <button type="button" id="nextHistory">下一页</button>
+    <button type="button" id="returnToLive">回到最新</button>
+  </div>
+  <div id="matchNav" hidden role="navigation" aria-label="消息搜索结果">
+    <span id="matchPosition" aria-live="polite"></span><button type="button" id="showMatches" aria-haspopup="dialog" aria-controls="topicFinder">查看结果</button>
+    <button type="button" id="previousMatch" title="上一处 (Shift+F3)">上一处</button>
+    <button type="button" id="nextMatch" title="下一处 (F3)">下一处</button><button type="button" id="closeMatches">结束查找</button>
+  </div>
+  <section id="chat" tabindex="-1" aria-label="对话记录"></section>
+  <div class="history-navigation"><button id="latestMessage" type="button" hidden aria-controls="chat">↓ 最新消息</button></div>
   <button id="restore" hidden>恢复对话</button>
+  <section id="queuedMessage" aria-label="待发消息" hidden>
+    <strong id="queuedStatus"></strong><span id="queuedText"></span><select id="queuedChoice" aria-label="选择待发消息" hidden></select>
+    <button id="pauseQueue" type="button" hidden>暂停队列</button>
+    <button id="editQueued" type="button" aria-haspopup="dialog" aria-controls="queueEditor">编辑</button>
+    <button id="takeQueued" type="button">取回</button>
+    <button id="cancelQueued" type="button">取消待发</button>
+    <small id="queuedReason" hidden></small>
+  </section>
+  <button id="recoverTaken" type="button" hidden>放回已取回的文字</button>
   <div id="pendingFiles"></div>
   <label id="directNetOption" class="vision" hidden><input id="directNet" type="checkbox">为本次直接命令申请联网</label>
   <form id="composer">
-    <textarea id="question" rows="1" placeholder="今天我能帮您什么？" aria-label="问题"></textarea>
+    <textarea id="question" rows="1" placeholder="今天我能帮您什么？" aria-label="问题" aria-describedby="messageLength"></textarea>
+    <small id="messageLength" hidden></small>
     <div class="add-control">
     <button id="plus" type="button" aria-label="添加文件或选择工作区" title="添加文件或选择工作区" aria-expanded="false" aria-controls="addMenu"><span aria-hidden="true">+</span></button>
-    <div id="addMenu" hidden><button type="button" id="addFile">添加文件</button><button type="button" id="chooseWorkspace">选择工作区</button></div></div>
-    <div class="access-control">
+    <div id="addMenu" hidden><button type="button" id="addFile">添加文件</button><button type="button" id="mentionFile" hidden>引用项目文件</button><button type="button" id="browseFiles" hidden>浏览项目文件</button><button type="button" id="chooseWorkspace">选择工作区</button><button type="button" id="planDraftAction">只读规划</button><button type="button" id="chooseModel">对话模型</button><button type="button" id="showChatStatus">会话状态</button><button type="button" id="showHelp" aria-controls="workbenchHelp" aria-haspopup="dialog">快捷键与命令</button></div></div>
+    <div class="composer-options"><div class="access-control">
       <select id="access" aria-label="当前对话工作区权限" aria-describedby="accessHint" hidden>
         <option value="read" aria-description="修改工作区文件前逐次确认">请求批准</option>
         <option value="write" aria-description="普通文件改动自动应用，高风险操作单独确认">帮我批准</option>
       </select>
       <span id="accessHint" role="tooltip">更改权限</span>
+    </div><button type="button" id="readOnlyMode" hidden></button><button type="button" id="topicModel" aria-haspopup="dialog" aria-controls="modelPicker">选择模型</button>
+    <button type="button" id="contextUsage" aria-haspopup="dialog" aria-controls="chatStatus" hidden></button></div>
+    <div class="turn-actions">
+      <button type="button" id="pendingAction" class="turn-action" aria-controls="chat" hidden></button>
+      <button type="button" id="steerWait" class="turn-action" hidden>补充到本轮</button>
     </div>
     <button type="submit" id="send" disabled aria-label="发送" title="发送"><span class="send-arrow" aria-hidden="true"></span></button>
   </form>
+  <div id="startActions" role="group" aria-label="新对话操作" hidden>
+    <button type="button" id="startWorkspace" aria-haspopup="dialog">选择工作区</button>
+    <button type="button" id="startPlan">制定计划</button>
+    <button type="button" id="startAttach">添加附件</button>
+  </div>
 </main>
-<aside hidden><header><h2>源码定位</h2><button id="closeSource">关闭</button></header><h3 id="sourcePath"></h3><pre id="source"></pre></aside>
+<div id="sourceWidth" role="separator" tabindex="0" aria-orientation="vertical" aria-label="源码面板宽度" aria-controls="sourcePanel" title="拖动调整源码宽度，双击还原"></div>
+<aside id="sourcePanel" hidden aria-labelledby="sourcePath">
+  <header>
+    <h2>源码定位</h2>
+    <div id="sourceHistory" role="group" aria-label="源码浏览记录" hidden>
+      <button id="sourceBack" aria-label="后退到上一处" aria-keyshortcuts="Alt+ArrowLeft">←</button>
+      <button id="sourceForward" aria-label="前进到下一处" aria-keyshortcuts="Alt+ArrowRight">→</button>
+    </div>
+    <div id="sourceMatches" hidden role="group" aria-label="文件查找结果">
+      <button id="previousSourceMatch" aria-label="上一条文件查找结果" title="上一条 (Shift+F3)">↑</button>
+      <span id="sourceMatchCount" aria-live="polite"></span>
+      <button id="nextSourceMatch" aria-label="下一条文件查找结果" title="下一条 (F3)">↓</button>
+    </div>
+    <div class="source-actions">
+      <button id="openAnotherSource" aria-label="打开另一个文件" title="打开另一个文件 (Ctrl+P)">＋</button>
+      <button id="wrapSource" aria-pressed="false" aria-controls="source" title="自动换行 (Alt+Z)">换行</button>
+      <button id="openSourceFind" aria-controls="sourceFind" aria-expanded="false" title="当前文件内查找 (Ctrl+F)">查找</button>
+      <button id="closeSource">关闭</button>
+    </div>
+  </header>
+  <div id="sourceTabs" role="group" aria-label="已打开的文件" hidden></div>
+  <h3 id="sourcePath"></h3>
+  <form hidden id="sourceFind" class="file-find" role="search" aria-label="在当前文件中查找">
+    <div class="literal-field">
+      <input id="sourceQuery" placeholder="文件内查找" aria-label="文件内查找" maxlength="200" autocomplete="off" spellcheck="false">
+      <div class="literal-options">
+        <button type="button" id="sourceCase" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
+        <button type="button" id="sourceWord" aria-label="全词匹配" title="全词匹配" aria-pressed="false"><u>ab</u></button>
+      </div>
+    </div>
+    <output id="sourceCount" aria-live="polite"></output>
+    <button type="button" id="sourceFindPrev" aria-label="上一个匹配项" title="上一个 (Shift+F3)">↑</button>
+    <button type="submit" id="sourceFindNext" aria-label="下一个匹配项" title="下一个 (F3)">↓</button>
+    <button type="button" id="closeSourceFind" aria-label="关闭文件内查找" title="关闭查找 (Esc)">×</button>
+  </form>
+  <p id="sourceComparison"></p><div id="sourceTools"></div><pre id="source"></pre>
+</aside>
+<dialog id="sourceSheet" aria-labelledby="sourcePath"></dialog>
+<dialog id="sourceSymbols" aria-labelledby="symbolTitle">
+  <header>
+    <h2 id="symbolTitle">文件符号</h2>
+    <span id="symbolFile"></span>
+    <button type="button" data-close>关闭</button>
+  </header>
+  <div class="symbol-search">
+    <input id="symbolQuery" type="search" placeholder="查找符号" aria-label="查找符号" role="combobox"
+      aria-controls="symbolList" aria-expanded="true" autocomplete="off" spellcheck="false" autofocus>
+    <output id="symbolCount" for="symbolQuery"></output>
+  </div>
+  <div id="symbolList" role="listbox" aria-label="文件符号"></div>
+  <p id="symbolStatus" role="status"></p>
+</dialog>
+<dialog id="markdownReader" aria-labelledby="documentTitle">
+  <header>
+    <h2 id="documentTitle"></h2>
+    <select id="documentSections" aria-label="跳到标题" hidden></select>
+    <button id="documentSource" type="button" hidden>定位源码</button>
+    <button type="button" data-close>关闭</button>
+  </header>
+  <article id="documentBody" tabindex="0" class="markdown-answer"></article>
+  <output id="documentStatus" role="status"></output>
+</dialog>
+<dialog id="tableReader" aria-labelledby="tableTitle">
+  <header><h2 id="tableTitle">查看表格</h2><button type="button" data-close>关闭</button></header>
+  <div class="table-filter">
+    <input type="search" id="tableFilter" autocomplete="off" placeholder="筛选行，可输入多个关键词" aria-label="筛选表格行" autofocus>
+    <span id="tableCount" role="status"></span>
+  </div>
+  <div id="tableViewport" tabindex="0" role="region" aria-label="表格内容"></div>
+  <p id="tableEmpty" hidden>没有匹配的行</p>
+  <footer id="tableActions"></footer>
+</dialog>
+<dialog id="revisionEditor" aria-labelledby="revisionTitle">
+  <form id="revisionForm">
+    <h2 id="revisionTitle">改写提问</h2>
+    <p id="revisionContext"></p>
+    <textarea id="revisionText" rows="6" aria-label="改写后的提问" aria-describedby="revisionHint" required></textarea>
+    <fieldset id="revisionFiles" hidden><legend>带入原始附件</legend><div></div></fieldset>
+    <p id="revisionHint" role="status"></p>
+    <footer><span id="revisionModel"></span><button id="cancelRevision" type="button" data-close>取消</button>
+      <button id="sendRevision" type="submit" class="primary">在新分支发送</button></footer>
+  </form>
+</dialog>
+<dialog id="queueEditor" aria-labelledby="queueEditorTitle">
+  <form id="queueEditForm">
+    <h2 id="queueEditorTitle">编辑待发消息</h2>
+    <textarea id="queueEditText" rows="6" aria-label="待发消息正文" required></textarea>
+    <label id="queuePositionLabel" hidden>发送顺序<select id="queuePosition"></select></label>
+    <p id="queueEditHint" role="status"></p>
+    <div><button id="closeQueueEdit" type="button" data-close>取消</button>
+      <button id="steerQueued" type="button" hidden title="从队列移出这条消息，并把当前文字补充到正在等待的回复">补充到本轮</button>
+      <button id="saveQueueEdit" type="submit" class="primary">保存修改</button></div>
+  </form>
+</dialog>
+<dialog id="topicFiles" aria-labelledby="topicFilesTitle">
+  <header>
+    <h2 id="topicFilesTitle">对话文件</h2>
+    <button type="button" data-close>关闭</button>
+  </header>
+  <div class="topic-file-filters">
+    <input id="topicFileQuery" type="search" aria-label="按文件名搜索" placeholder="搜索文件名" maxlength="200" autocomplete="off" autofocus>
+    <select id="topicFileSource" aria-label="文件来源">
+      <option value="all">全部来源</option><option value="upload">上传文件</option>
+      <option value="revision">修改稿</option><option value="generated">生成文件</option>
+    </select>
+  </div>
+  <div id="topicFileList" aria-label="对话文件列表"></div>
+  <div id="topicFileStatus" role="status"></div>
+  <footer>
+    <button type="button" id="moreTopicFiles" hidden>显示更多</button>
+    <button type="button" id="clearFileSelection" hidden>清空选择</button>
+    <button type="button" class="primary" id="attachSelection" hidden>添加到草稿</button>
+  </footer>
+</dialog>
+<dialog id="questionIndex" aria-labelledby="questionIndexTitle">
+  <header><h2 id="questionIndexTitle">提问记录</h2><button type="button" data-close>关闭</button></header>
+  <div class="question-filters">
+    <input type="search" id="questionQuery" aria-label="查找提问" placeholder="查找提问" maxlength="200" autocomplete="off">
+    <select id="questionKind" aria-label="提问类型">
+      <option value="all">全部提问</option><option value="local">本机提问</option>
+      <option value="plans">已完成计划</option><option value="unfinished">未完成</option>
+    </select>
+    <select id="questionOrder" aria-label="提问顺序"><option value="newest">从最近开始</option><option value="oldest">从最早开始</option></select>
+  </div>
+  <div id="questionList" aria-label="选择提问"></div><button id="moreQuestions" type="button" hidden>加载更多提问</button>
+</dialog>
+<div id="workspaceAccess" class="header-menu" popover="auto" aria-label="工作区" aria-describedby="root"><p id="root"></p></div>
+<div id="chatTools" class="header-menu" popover="auto" aria-label="对话工具"></div>
 <div id="topicMenu" popover="auto" aria-label="对话操作"></div>
+<dialog id="workbenchHelp" aria-labelledby="helpTitle">
+  <header><h2 id="helpTitle">快捷键与命令</h2><button type="button" data-close>关闭</button></header>
+  <h3>快捷键</h3><dl id="helpKeys"></dl>
+  <h3>输入框命令</h3><dl id="helpCommands"></dl>
+</dialog>
+<dialog id="modelPicker" aria-labelledby="modelPickerTitle">
+  <header><h2 id="modelPickerTitle">对话模型</h2><button type="button" data-close>关闭</button></header>
+  <input id="modelFilter" type="search" aria-label="筛选模型" placeholder="搜索模型、服务商、地址或能力" autocomplete="off" spellcheck="false" maxlength="200" aria-controls="modelChoices" hidden>
+  <div id="modelChoices" aria-label="可用的模型连接" role="group"></div>
+  <p id="modelStatus" role="status"></p>
+  <label id="topicEffortLabel" hidden>此对话的推理强度<select id="topicEffort"></select></label>
+  <button type="button" id="manageModels">管理模型连接</button>
+</dialog>
+<dialog id="workspaceFiles" aria-labelledby="workspaceFilesTitle">
+  <header><h2 id="workspaceFilesTitle">浏览项目文件</h2>
+    <button id="selectReferences" type="button" aria-pressed="false" aria-controls="workspaceFileList fileReferences">多选</button>
+    <button type="button" data-close>关闭</button>
+  </header>
+  <div class="file-location"><button type="button" id="parentFolder" title="上一级（Alt + ↑）">上一级</button><span id="currentFolder"></span>
+    <button type="button" id="citeFolder" title="将目录路径放入输入框" hidden>引用目录</button>
+    <button type="button" id="refreshFolder" aria-label="刷新目录">刷新</button></div>
+  <div class="file-query"><select id="fileLookupMode" aria-label="查找方式"><option value="name">文件名</option><option value="text">文件内容</option></select>
+    <div class="literal-field">
+      <input id="fileQuery" type="search" aria-label="查找文件" placeholder="输入文件名或相对路径">
+      <div class="literal-options" id="fileOptions" hidden>
+        <button type="button" id="fileCase" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
+        <button type="button" id="fileWord" aria-label="全词匹配" title="全词匹配" aria-pressed="false"><u>ab</u></button>
+      </div>
+    </div>
+    <label id="fileIncludeRow" hidden>限定文件
+      <input id="fileInclude" type="search" maxlength="240" placeholder="可选，如 *.py">
+    </label>
+    <button id="searchFileText" type="button" hidden>搜索</button>
+  </div>
+  <div id="workspaceFileList" aria-label="文件与目录"></div>
+  <div id="fileReferences" hidden>
+    <details><summary id="referenceCount"></summary><div id="selectedReferences"></div></details>
+    <button type="button" id="citeSelection" title="按选择顺序加入草稿 (Ctrl+Enter)">引用到输入框</button>
+  </div>
+</dialog>
+<button id="quoteSelection" type="button" hidden>引用到输入框</button>
+<dialog id="pendingApprovals" aria-labelledby="approvalsTitle">
+  <header><h2 id="approvalsTitle">等待审批的对话</h2><button type="button" data-close>关闭</button></header>
+  <div id="approvalTopics"></div>
+</dialog>
+<dialog id="chatStatus" aria-labelledby="chatStatusTitle">
+  <header><h2 id="chatStatusTitle">会话状态</h2><button type="button" data-close>关闭</button></header>
+  <div id="chatStatusBody" aria-live="polite"></div>
+</dialog>
+<dialog id="attachmentPreview" aria-labelledby="attachmentTitle">
+  <header><h2 id="attachmentTitle"></h2><button type="button" data-close>关闭</button></header>
+  <div id="attachmentBar">
+    <span id="attachmentMeta"></span>
+    <div id="attachmentNav" role="group" aria-label="切换附件" hidden>
+      <button id="previousAttachment" type="button" aria-label="上一个附件" title="上一个附件 (←)">←</button>
+      <output id="attachmentIndex" aria-live="polite"></output>
+      <button id="nextAttachment" type="button" aria-label="下一个附件" title="下一个附件 (→)">→</button>
+    </div>
+    <div id="attachmentOrder" role="group" aria-label="调整发送顺序" hidden>
+      <button id="attachmentEarlier" type="button" title="将此附件前移一位">前移</button>
+      <button id="attachmentLater" type="button" title="将此附件后移一位">后移</button>
+    </div>
+    <div id="workspaceMediaActions" role="group" aria-label="项目文件操作" hidden>
+      <button type="button" id="citeMedia" title="只在输入框中写入项目相对路径">引用路径</button>
+      <button type="button" id="attachMedia" title="把预览时的文件副本添加到草稿">添加为附件</button>
+    </div>
+  </div>
+  <div id="imageViewport" tabindex="0" aria-label="图片预览" hidden><img id="attachmentImage" alt="" draggable="false" hidden></div>
+  <div id="imageControls" hidden>
+    <button type="button" id="imageSmaller" aria-label="缩小图片" title="缩小 (-)">−</button>
+    <output id="imageScale" aria-live="polite"></output>
+    <button type="button" id="imageLarger" aria-label="放大图片" title="放大 (+)">＋</button>
+    <button type="button" id="imageActual" title="原始大小 (1)">原始大小</button>
+    <button type="button" id="imageFit" title="适应窗口 (0)">适应窗口</button>
+  </div>
+  <p id="attachmentStatus" role="status" hidden></p>
+  <pre id="attachmentText" tabindex="0" aria-label="附件正文" hidden></pre>
+  <div id="attachmentPages" hidden></div>
+</dialog>
+<dialog id="changeHistory" aria-labelledby="changeTitle">
+  <header><h2 id="changeTitle">此对话的工作区改动</h2><button type="button" data-close>关闭</button></header>
+  <p id="changeWorkspace"></p>
+  <div class="change-search">
+    <select id="changeScope" aria-label="改动来源" title="同工作区仅列出当前身份未归档对话的改动"><option value="topic">当前对话</option><option value="workspace">同工作区</option></select>
+    <input type="search" id="changeQuery" aria-label="按改动文件路径查找" placeholder="查找文件路径" title="用英文双引号包住完整相对路径可精确匹配" autocomplete="off">
+  </div>
+  <div id="changeRange" hidden>
+    <button id="chooseRange" type="button" aria-pressed="false">跨轮查看</button>
+    <span id="rangeHint" role="status"></span>
+    <button id="openRange" type="button" hidden>查看范围</button>
+  </div>
+  <div id="changeMatches"></div><button type="button" hidden id="moreChanges">加载更早改动</button>
+</dialog>
+<dialog id="changeReview" aria-labelledby="reviewTitle">
+  <header><h2 id="reviewTitle">本轮文件改动</h2><button type="button" data-close>关闭</button></header>
+  <p id="reviewRoot"></p>
+  <div class="review-summary"><p id="reviewProgress" role="status"></p>
+    <button id="toggleReviewFiles" type="button" aria-expanded="false" aria-controls="reviewNavigation">切换文件</button>
+    <button id="backToChanges" type="button" hidden>返回改动历史</button>
+    <button id="restoreMultiple" type="button" hidden aria-haspopup="dialog" aria-controls="restoreReview">批量还原</button>
+    <button id="downloadTurnPatch" type="button" hidden>下载本轮补丁</button></div>
+  <div class="review-layout">
+    <div id="reviewNavigation"><div id="reviewFilters" hidden><input id="reviewFilter" type="search" placeholder="筛选文件路径" aria-label="筛选本轮文件路径" aria-controls="reviewFiles">
+      <label><input id="reviewUnseen" type="checkbox">只看未查看</label></div>
+      <div id="reviewFiles" role="group" aria-label="变更文件"></div><p id="reviewEmpty" hidden>没有符合条件的文件。</p></div>
+    <section id="reviewBody" aria-labelledby="reviewPath">
+      <div class="review-heading"><h3 id="reviewPath"></h3>
+        <button id="openDiffFind" type="button" aria-controls="diffFind" aria-expanded="false" title="查找当前文件的差异 (Ctrl+F)">查找</button>
+        <select id="diffScope" aria-label="差异查找范围" hidden>
+          <option value="file">当前文件</option>
+          <option value="list">列表内文件</option>
+        </select>
+      </div>
+      <div id="reviewActions"></div>
+      <form hidden id="diffFind" class="file-find" role="search" aria-label="在文件差异中查找">
+        <div class="literal-field">
+          <input id="diffQuery" placeholder="差异内查找" aria-label="差异内查找" maxlength="200" autocomplete="off" spellcheck="false">
+          <div class="literal-options">
+            <button type="button" id="diffCase" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
+            <button type="button" id="diffWord" aria-label="全词匹配" title="全词匹配" aria-pressed="false"><u>ab</u></button>
+          </div>
+        </div>
+        <output id="diffCount" aria-live="polite"></output>
+        <button type="button" id="diffFindPrev" aria-label="上一个匹配项" title="上一个 (Shift+F3)">↑</button>
+        <button type="submit" id="diffFindNext" aria-label="下一个匹配项" title="下一个 (F3)">↓</button>
+        <button type="button" id="closeDiffFind" aria-label="关闭差异内查找" title="关闭查找 (Esc)">×</button>
+      </form>
+      <div id="reviewPatch"></div><div id="reviewDisk" hidden></div>
+    </section>
+  </div>
+  <details id="reviewNotes" hidden><summary id="reviewNotesCount"></summary>
+    <div id="reviewNoteList"></div><button type="button" id="copyReviewNotes">加入输入框</button>
+  </details>
+</dialog>
+<dialog id="restoreReview" aria-labelledby="restoreTitle">
+  <h2 id="restoreTitle">还原此文件？</h2>
+  <p id="restoreScope"></p>
+  <fieldset id="restorePicker" hidden>
+    <legend>选择要还原的文件</legend>
+    <label><input type="checkbox" id="restoreAll">全选</label>
+    <div id="restoreChoices"></div>
+  </fieldset>
+  <div id="restoreDiff"></div>
+  <label id="restoreLoss" hidden><input type="checkbox" id="confirmLoss"><span></span></label>
+  <p id="restoreStatus" role="status"></p>
+  <footer>
+    <button type="button" id="reviseRestore" hidden>重新选择</button>
+    <button type="button" id="cancelRestore" autofocus>取消</button>
+    <button type="button" id="applyRestore">确认还原</button>
+  </footer>
+</dialog>
+<dialog id="topicFinder" aria-labelledby="finderTitle">
+  <header><h2 id="finderTitle">搜索对话</h2><button type="button" id="finderMode" title="Ctrl+Shift+P">查找操作</button><button type="button" data-close>关闭</button></header>
+  <div class="literal-field">
+    <input id="topicQuery" type="search" aria-label="按对话名称或工作区搜索" placeholder="输入对话名称、工作区或路径" autocomplete="off" autofocus>
+    <div class="literal-options" id="messageOptions" hidden>
+      <button type="button" id="messageCase" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
+      <button type="button" id="messageWord" aria-label="全词匹配" title="全词匹配" aria-pressed="false"><u>ab</u></button>
+    </div>
+  </div>
+  <div class="search-filters" id="searchFilters"><label class="search-content"><input id="searchMessages" type="checkbox">搜索消息</label>
+    <select id="topicFilter" aria-label="对话状态">
+      <option value="all">全部状态</option><option value="unread">未读</option><option value="active">进行中</option>
+      <option value="pending">待处理</option><option value="draft">有草稿</option>
+      <option value="pinned">已固定</option><option value="archived">已归档</option>
+    </select>
+    <select id="topicScope" aria-label="对话分组">
+      <option value="all">全部分组</option><option value="workspace">当前工作区</option><option value="family">同源对话</option>
+    </select>
+    <select id="searchField" hidden aria-label="消息类型">
+      <option value="all">全部类型</option><option value="question">提问</option><option value="answer">回复</option>
+      <option value="input">补充</option><option value="clarification">规划问答</option><option value="attachment">附件名称</option>
+    </select>
+    <select id="searchScope" hidden aria-label="消息搜索范围">
+      <option value="all">全部对话</option><option value="topic">当前对话</option>
+      <option value="workspace">当前工作区</option><option value="family">同源对话</option>
+    </select></div>
+  <div id="topicMatches" aria-label="匹配的对话" role="group"></div>
+</dialog>
 <section id="settingsPage" aria-label="设置" hidden>
   <div class="settings-nav" role="navigation" aria-label="设置分类">
     <div class="brand"><span><b>p/</b> Personalbot</span></div>
     <button id="settingsBack" type="button">←　返回对话</button>
     <h2>通用</h2>
     <button id="settings" data-panel="config"><i aria-hidden="true">◇</i>模型连接</button>
-    <button id="preferencesOpen" data-panel="preferences"><i aria-hidden="true">≡</i>全局偏好</button>
+    <button data-panel="appearance"><i aria-hidden="true">Aa</i>阅读与输入</button>
+    <button id="preferencesOpen" data-panel="preferences"><i aria-hidden="true">≡</i>偏好与记忆</button>
     <button data-panel="archivedChats"><i aria-hidden="true">▤</i>已归档对话</button>
     <h2>工具与连接</h2>
     <button id="openWebTools" data-panel="webToolsDialog"><i aria-hidden="true">◎</i>网页工具</button>
@@ -52,42 +422,97 @@
     <button id="quit" type="button">⏻　退出服务</button>
   </div>
   <div class="settings-content">
-    <div class="settings-path"><button id="settingsCategories">‹　设置分类</button><span>设置　/　</span><strong id="settingsCrumb"></strong></div>
+    <div class="settings-path"><button id="settingsCategories">‹　设置分类</button><button id="leaveSettings">返回对话</button></div>
     <div class="settings-inner">
       <h1 id="settingsHeading" tabindex="-1"></h1>
       <section id="config" hidden>
-        <p>选择服务商，配置用于对话和工具调用的模型。</p>
         <form id="configForm" class="settings-card">
           <label>服务商<select id="provider"></select></label>
           <label>模型 ID<input required id="model" placeholder="填写支持工具调用的模型 ID"></label>
           <label>API 基础地址<input required id="base" type="url"></label>
           <label>API 密钥<input type="password" id="key" autocomplete="new-password" placeholder="留空沿用该地址已保存的密钥"></label>
-          <label>模型支持图片输入<input type="checkbox" id="vision" role="switch"></label>
-          <p>密钥由 Windows 凭据管理器保存。对话和用到的项目片段会发送到所选接口。</p>
-          <div class="actions"><button class="primary" id="test" type="button">保存并测试连接</button><button type="submit">仅保存</button></div>
+          <label>图片输入<input type="checkbox" id="vision" role="switch"></label>
+          <label>流式回复<input type="checkbox" id="streamReply" role="switch"></label>
+          <label id="streamUsageLabel" hidden>流式 token 用量<input type="checkbox" id="streamUsage" role="switch"></label>
+          <label>推理强度<select id="reasoningEffort">
+            <option value="">服务商默认</option><option value="none">关闭（none）</option><option value="minimal">最低（minimal）</option>
+            <option value="low">低（low）</option><option value="medium">中（medium）</option><option value="high">高（high）</option>
+            <option value="xhigh">很高（xhigh）</option><option value="max">最高（max）</option></select></label>
+          <label>对话上下文预算<select id="chatBudget" title="工具说明、提问和历史消息的总大小，图片另计">
+            <option value="32000">32,000 字节（默认）</option><option value="64000">64,000 字节</option>
+            <option value="128000">128,000 字节</option><option value="256000">256,000 字节</option>
+          </select></label>
+          <label>每轮模型调用上限<select id="callLimit" title="仅计本机对话，自动压缩和记忆整理另计">
+            <option value="4">4 次</option><option value="8">8 次</option><option value="16" selected>16 次（默认）</option>
+            <option value="32">32 次</option><option value="64">64 次</option></select></label>
+          <div class="actions">
+            <button class="primary" id="test" type="button">保存默认模型并测试</button>
+            <button type="submit">保存默认模型</button>
+            <button type="button" id="saveProfile">保存为可选模型</button>
+            <button type="button" id="reloadModel" title="重新载入默认模型和可选模型">重新载入</button>
+          </div>
           <output id="testResult" role="status"></output>
         </form>
+        <section class="settings-card" id="profilePanel" hidden>
+          <header><h3>可选模型</h3><input type="search" id="profileFilter" aria-label="筛选可选模型" placeholder="搜索模型、地址或能力" autocomplete="off" maxlength="200" hidden></header>
+          <div id="profileList"></div>
+          <output id="profileStatus" role="status"></output>
+        </section>
       </section>
-      <section id="preferences" hidden><p>这些偏好对所有话题生效。</p><div id="prefs" class="settings-card"></div></section>
-      <section id="archivedChats" class="settings-card" aria-label="已归档对话列表" hidden></section>
+      <section id="appearance" hidden>
+        <div class="settings-card">
+          <label>主题<select id="readingTheme"><option value="dark">深色</option><option value="light">浅色</option><option value="system">跟随系统</option></select></label>
+          <label>对话正文字号<select id="proseSize"></select></label>
+          <label>代码与差异字号<select id="codeSize"></select></label>
+          <label>对话内容宽度<select id="readingWidth"><option value="standard">标准</option><option value="wide">宽幅</option></select></label>
+          <div class="reading-preview" aria-label="字号预览"><p>可以在回复中查看代码、核对改动。</p><pre><code>print("Personalbot")</code></pre></div>
+          <button id="resetReading" type="button">恢复默认外观</button>
+          <output id="readingStatus" role="status"></output>
+        </div>
+        <div class="settings-card">
+          <label>发送快捷键<select id="sendShortcut"><option value="enter">Enter</option><option value="ctrl_enter">Ctrl + Enter</option></select></label>
+        </div>
+      </section>
+      <section id="preferences" hidden><div id="prefs" class="settings-card" aria-label="当前身份的偏好"></div>
+        <section class="settings-card" aria-label="记忆页面">
+          <h3>记忆页面</h3><p id="memoryScope"></p>
+          <label>页面<select id="memoryName"></select></label>
+          <button id="memoryNew">新建 Wiki 页</button>
+          <label>Markdown 正文<textarea id="memoryBody" rows="8"></textarea></label>
+          <div id="memoryDraftInfo" hidden><span id="memoryDraftLabel"></span> <button id="discardMemoryDraft" type="button">放弃草稿并重新读取</button></div>
+          <div class="actions"><button id="memorySave">保存页面</button><button id="memoryCompact">压缩当前话题</button><button id="memoryDream">运行 Dream</button></div>
+          <output id="memoryStatus" role="status"></output>
+          <details id="summaryPanel"><summary>当前话题的分段摘要与来源</summary><div id="summaryList"></div></details>
+          <h3>版本记录</h3><select id="memoryVersions" aria-label="版本记录"></select>
+          <button id="memoryPreview">查看差异及恢复预览</button><pre id="memoryDiff"></pre>
+          <button id="memoryRestore" hidden>确认恢复所列页面</button>
+        </section></section>
+      <section id="archivedChats" class="settings-card" aria-label="已归档对话列表" hidden>
+        <input id="archiveQuery" type="search" aria-label="筛选已归档对话" placeholder="筛选话题名称或工作区">
+        <p id="archiveCount" role="status"></p>
+        <div id="archiveRows"></div>
+        <button id="moreArchives" type="button" hidden>显示更多对话</button>
+      </section>
       <section id="webToolsDialog" hidden></section>
-      <section id="plugins" hidden><p>所有工作区共用配置。在对话中输入 @服务名 或 $技能名 即可调用。</p><div id="pluginCatalog"></div></section>
+      <section id="plugins" hidden><div id="pluginCatalog"></div></section>
       <section id="channelPanel" class="settings-card" hidden>
-  <p>私聊机器人取得配对码，在此核对并批准。微信私聊支持先发 PDF、DOCX 或文本文件，再发问题；单个文件最大 8 MiB。需要审批时，打开对应本机话题。</p>
   <h3>回复来信</h3><div id="channelAccounts"></div><div id="channelPeers"></div>
   <h3>连接账号</h3>
   <button id="scanWeixin">微信扫码登录</button>
   <p id="scanStatus" role="status"></p><canvas id="scanCode" aria-label="使用对应手机应用扫码" hidden></canvas>
   <label id="verifyBox" hidden>微信验证码<input id="verifyValue" inputmode="numeric"><button id="verifySubmit">确认</button></label>
-  <p>连接后私聊发送「测试」，在上方查看最近收发结果。</p>
       </section>
-      <section id="localPanel" hidden><p>终端、CLI 和本地 MCP 使用 Windows 沙盒运行。</p><div id="sandboxChecks" class="settings-card" role="status"></div></section>
+      <section id="localPanel" hidden><div id="sandboxChecks" class="settings-card" role="status"></div></section>
     </div>
   </div>
 </section>
 <dialog id="project" aria-labelledby="projectTitle">
-  <h2 id="projectTitle">选择工作区</h2>
-  <div id="recentWorkspaces"></div><div class="actions"><button type="button" data-close>取消</button><button id="browse" type="button" class="primary">选择本机目录…</button></div>
+  <header><h2 id="projectTitle">选择工作区</h2><button type="button" data-close>取消</button></header>
+  <input type="search" id="workspaceQuery" role="combobox" aria-expanded="true" aria-controls="recentWorkspaces" autofocus
+    aria-label="搜索工作区或粘贴本机目录" placeholder="搜索工作区或粘贴本机目录" autocomplete="off" spellcheck="false">
+  <div id="recentWorkspaces" role="listbox" aria-label="工作区"></div>
+  <p id="workspaceStatus" role="status"></p>
+  <button id="browse" type="button">选择本机目录…</button>
 </dialog>
 <dialog id="transfer" aria-labelledby="transferTitle"><h2 id="transferTitle">转移对话？</h2><p id="transferDetail"></p><div class="actions"><button data-close autofocus>取消</button><button id="confirmTransfer" class="primary">转移到此工作区</button></div></dialog>
 <dialog id="renameDialog" aria-labelledby="renameTitle">
@@ -98,5 +523,9 @@
   </form>
 </dialog>
 <dialog id="deleteDialog" aria-labelledby="deleteTitle"><h2 id="deleteTitle">删除话题？</h2><p id="deleteDetail"></p><div class="actions"><button type="button" data-close autofocus>取消</button><button type="button" id="confirmDelete">删除话题</button></div></dialog>
+<dialog id="startupError" aria-labelledby="startupTitle">
+  <h2 id="startupTitle">工作台未能完整加载</h2>
+  <button type="button" class="primary" autofocus>重新加载</button>
+</dialog>
 <div id="notice" role="status" popover="manual"></div></body></html>
 

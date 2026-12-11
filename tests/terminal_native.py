@@ -1,4 +1,3 @@
-"""Three real Windows Sandbox runs using disposable project and private Windows canaries."""
 import json
 import os
 from pathlib import Path
@@ -58,8 +57,6 @@ connected=bool(os.environ.get('HTTPS_PROXY'))
 assert connected==(os.environ['ONLINE']=='True')
 if connected:
     from urllib.request import Request, urlopen
-    # HTTPS sends CONNECT through the public-only broker. A private
-    # service on the host must still be unreachable via that broker.
     try:
         urlopen('https://127.0.0.1:'+os.environ['PRIVATE_PORT'], timeout=4)
     except OSError:

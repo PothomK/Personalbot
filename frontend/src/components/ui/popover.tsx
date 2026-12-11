@@ -24,7 +24,6 @@ const PopoverContent = React.forwardRef<
   PopoverContentProps
 >(({ className, sideOffset = 4, portalContainer, motionClassName = floatingSurfaceMotionClassName, ...props }, ref) => {
   const dialogContainer = useFloatingPortal();
-  // Radix renders Popover.Content as role="dialog".
   const surfaceRef = useOverlaySurfaceRef("dialog", ref);
   return (
   <PopoverPrimitive.Portal container={portalContainer ?? dialogContainer ?? undefined}>

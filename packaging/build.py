@@ -1,4 +1,3 @@
-"""Build on Windows x64 with an official CPython 3.12 x64 installation."""
 import argparse
 import os
 import shutil
@@ -37,8 +36,6 @@ def build(filename="Personalbot-v3-Windows-x64.zip"):
                 if not EXCLUDE.intersection(rel.parts):
                     archive.write(src,rel.as_posix())
         (runtime/"python312._pth").write_text("python312.zip\n.\n../app\n",encoding="ascii")
-        # The guest gets its own copy and search path, including pip from the
-        # official CPython installation. The host keeps its isolated _pth.
         wheel, = (RUNTIME/"Lib/ensurepip/_bundled").glob("pip-*.whl")
         shutil.copy2(wheel, runtime)
         shutil.copytree(ROOT/"app",target/"app",ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
@@ -57,10 +54,18 @@ if __name__=="__main__":
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--apps-release", action="store_true", help="Write the Apps edition alongside the V3 release")
     edition.add_argument("--v4-preview", action="store_true", help="Build the V4 chat UI preview")
+    edition.add_argument("--memory-release", action="store_true")
+    edition.add_argument("--workbench-release", action="store_true")
     edition.add_argument("--weixin-release", action="store_true")
     edition.add_argument("--chat-release", action="store_true")
     edition.add_argument("--settings-release", action="store_true", help="Build the settings and chat layout edition")
     args = parser.parse_args()
+    if args.workbench_release:
+        build("Personalbot-workbench-Windows-x64.zip")
+        raise SystemExit
+    if args.memory_release:
+        build("Personalbot-memory-Windows-x64.zip")
+        raise SystemExit
     if args.weixin_release:
         build("Personalbot-weixin-Windows-x64.zip")
         raise SystemExit

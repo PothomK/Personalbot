@@ -1,4 +1,3 @@
-"""Read a fixed guest localhost port inside an isolated Windows Sandbox."""
 from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -23,7 +22,6 @@ open(r'C:\\PBReport\\preview','wb').write((str(r.status)+'\\n'+r.getheader('Cont
 def get(job,port,path):
     if not path.startswith("/") or path.startswith("//") or len(path)>4096 or any(ord(c)<32 for c in path):
         raise Notice("预览路径无效。")
-    # Only the guest receives the URL. This never fetches a host loopback service.
     import base64
     encoded = base64.b64encode(PYTHON.encode()).decode("ascii")
     command = subprocess.list2cmdline([r"C:\PBRuntime\pythonw.exe", "-I", "-c",

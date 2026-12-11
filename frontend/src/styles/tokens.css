@@ -1,4 +1,3 @@
-/* Design tokens based on shadcn/ui's "neutral" palette. */
 @layer base {
   :root {
     color-scheme: light;

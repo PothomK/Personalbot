@@ -1,4 +1,3 @@
-"""Receive a file card and a separate question using the actual SQLite, AES and PDF paths."""
 import base64
 import io
 import json
@@ -100,7 +99,7 @@ def exercise(folder):
          replace(channels.protocol,"send",send):
         channels.listen(account,"test",stopped)
         assert downloads==[weixin_files.CDN+"/download?encrypted_query_param=example"]
-        initialize()  # crash after cursor commit, before turn creation
+        initialize()
         stopped.clear()
         for _ in range(180):
             channels.tick(account,"test",stopped)

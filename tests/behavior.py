@@ -1,4 +1,3 @@
-"""Independent backend checks in a disposable LOCALAPPDATA."""
 import os
 import subprocess
 import sys
@@ -67,7 +66,7 @@ def verify(tmp):
     msg=agent.history(tid,9999,[],tail)
     assert msg[-1]==tail[0] and agent.size([[],msg])<=agent.BUDGET
     assert len(state(tid)["turns"])==21
-    with db() as c:assert topic(c,tid)["summary"]
+    with db() as c:assert topic(c,tid)["through_id"]==0
     dispatch("settings",dict(provider="自定义",base="http://127.0.0.1:1/v1",model="fixture"))
     dispatch("chat",dict(topic=another,text="retry me"))
     assert finish(another)["status"]=="error"

@@ -1,0 +1,8 @@
+Reference: HKUDS/nanobot 149d2b8514f52066b38706ba83f2be16f90c1830 (MIT, nanobot-LICENSE.txt).
+docs/memory.md: four storage layers and manual commands.
+nanobot/agent/memory.py: MemoryArchiver.archive and Consolidator.compact_idle_session design.
+nanobot/agent/autocompact.py: AutoCompact.check_expired idle and active-session checks.
+nanobot/agent/dream.py: run_dream as conceptual reference for manual consolidation.
+nanobot/templates/agent/consolidator_archive.md: adapted merge/retain instructions in memory.COMPACT.
+SQLite schema, identity resolution, transactions, Dream JSON protocol, UI and tests are Personalbot implementations.
+No nanobot runtime, Git subprocesses or upstream test files used by memory.

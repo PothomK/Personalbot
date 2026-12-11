@@ -1,4 +1,3 @@
-"""Windows Sandbox VM lifecycle and on-demand execution checks."""
 import atexit
 import codecs
 import contextlib
@@ -37,7 +36,6 @@ state = {"state": "unchecked", "reason": "", "setup_action": None, "id": "", "to
 
 def config(root=None):
     with guard:
-        # Remember setup for the UI. Only the live probe can authorize execution.
         return dict(state, previously_verified=(DATA / BACKEND).is_file())
 
 
@@ -48,13 +46,18 @@ def unavailable(reason, setup_action=None):
 
 
 def launcher():
-    # Do not search PATH or the current project for an executable.
     local = ctypes.create_unicode_buffer(32768)
     if ctypes.windll.shell32.SHGetFolderPathW(None, 0x1c, None, 0, local) != 0:
         raise unavailable("无法定位 Windows 应用执行别名目录。")
     for path in (Path(os.environ["SystemRoot"]) / "System32/wsb.exe",
                  Path(local.value) / "Microsoft/WindowsApps/wsb.exe"):
-        if path.is_file():
+        try:
+            available=path.is_file()
+        except OSError as exc:
+            if path.parent.name=="WindowsApps":
+                raise unavailable("当前 Windows 用户无法访问沙盒命令接口。请在当前用户的 Windows 沙盒客户端完成更新后复检。","client") from exc
+            continue
+        if available:
             return str(path)
     if sys.getwindowsversion().build < 26100:
         raise unavailable("此系统版本缺少所需的沙盒命令接口。运行本地工具需要支持 Windows 沙盒的 Windows 11 24H2 或更高版本。")
@@ -117,7 +120,6 @@ def require_available():
 
 
 def ps_arg(value):
-    # Windows PowerShell also recognizes typographic single quotes.
     return "'" + "".join(char*2 if char in "'‘’‚‛" else char for char in value) + "'"
 
 
@@ -126,8 +128,6 @@ def ps_command(argv):
 
 
 def pip_install(target, package):
-    # A complete interpreter per slot keeps entry-point launchers and imports
-    # bound to the same version when another package is updated.
     dest = ps_arg(target)
     return ("New-Item -ItemType Directory -Force -Path " + dest + " | Out-Null\n"
             + "Copy-Item -Path C:\\PBRuntime\\* -Destination " + dest + " -Recurse -Force\n"
@@ -163,6 +163,7 @@ class Job:
         if not isinstance(value, str) or len(value.encode()) > 8192 or not self.process:
             raise Notice("进程未运行或输入超过 8192 字节。")
         self.process.stdin.write((value + "\n").encode())
+        os.fsync(self.process.stdin.fileno())
 
 
 @contextlib.contextmanager
@@ -193,9 +194,10 @@ def runtime(temp):
     bundled = here / "runtime"
     if (bundled / "python.exe").is_file():
         return bundled
-    # Source checkouts can use exactly the runtime in the shipping ZIP.
-    archive = here / "dist/Personalbot-Windows-x64.zip"
-    if archive.is_file():
+    for filename in ("Personalbot-workbench-Windows-x64.zip","Personalbot-Windows-x64.zip"):
+        archive = here / "dist" / filename
+        if not archive.is_file():
+            continue
         dest = temp / "runtime"
         dest.mkdir()
         with zipfile.ZipFile(archive) as z:
@@ -208,6 +210,7 @@ def runtime(temp):
                     (dest/leaf).write_bytes(z.read(name))
         if (dest / "python.exe").is_file():
             return dest
+        raise Notice("发行包缺少 Python 可执行文件，请重新构建或解压工作台。")
     raise Notice("缺少随包 Python 运行时，请重新完整解压 Personalbot。")
 
 
@@ -216,7 +219,6 @@ def guest_exec(job, script):
 
 
 class Output:
-    """Read only the file handle opened before the guest was started."""
     def __init__(self, stream, process, job):
         self.stream, self.process, self.job = stream, process, job
 
@@ -281,7 +283,6 @@ def machine(job, work, request, *, network=False, assets=None):
             DATA.mkdir(parents=True, exist_ok=True)
             if marker.exists():
                 previous = str(uuid.UUID(marker.read_text(encoding="ascii")))
-                # Only recover the exact GUID this installation allocated.
                 inventory = subprocess.run([launcher(), "list"], capture_output=True, timeout=20,
                                            creationflags=subprocess.CREATE_NO_WINDOW, check=True)
                 if previous.encode() in inventory.stdout.lower() or previous.encode("utf-16-le") in inventory.stdout.lower():
@@ -329,10 +330,12 @@ def machine(job, work, request, *, network=False, assets=None):
         vm_lock.release()
 
 
-def read_results(stream):
+def read_results(stream, *, include_status=False):
     stream.seek(0)
-    if stream.read(4) != b"PBW1":
+    header=stream.read(8)
+    if len(header)!=8 or header[:4]!=b"PBW2":
         raise Notice("沙盒未返回完整的工作区结果。")
+    code=struct.unpack_from("<I",header,4)[0]
     files, seen, total = {}, set(), 0
     while True:
         header = stream.read(8)
@@ -340,7 +343,7 @@ def read_results(stream):
             raise Notice("沙盒工作区结果不完整。")
         length, size = struct.unpack("<II", header)
         if not length and not size and not stream.read(1):
-            return files
+            return (code,files) if include_status else files
         if not 0 < length <= 32768 or size > MAX_FILE or len(files) >= 20000 or total+size > 64*1024*1024:
             raise Notice("沙盒文件数量或大小超出限制。")
         name = relative(stream.read(length).decode("utf-8"))
@@ -369,11 +372,11 @@ def execute(job, work, request, network=False, timeout=None):
                 break
             else:
                 time.sleep(.1)
-        code = proc.returncode
         if not job.results.seek(0, 2):
             reason = "沙盒隔离探针执行失败。" if "probe" in request else "沙盒未返回执行结果。"
             raise Notice(reason + job.output[-400:])
-        files = read_results(job.results)
+        guest_code,files = read_results(job.results,include_status=True)
+        code=guest_code or proc.returncode
         job.output = (job.output + decoder.decode(b"", final=True))[-24000:]
     job.emit(waiting=False, ended=time.time(), preview_url=None)
     return dict(exit_code=code, output=job.output, files=files)

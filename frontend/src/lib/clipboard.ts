@@ -5,8 +5,6 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Fall through to the legacy path for browsers/WebViews where the
-    // Clipboard API exists but rejects outside a secure context.
   }
 
   return copyTextWithTextarea(text);

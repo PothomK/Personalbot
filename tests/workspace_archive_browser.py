@@ -1,4 +1,3 @@
-"""Exercise workspace actions and archive management from a packaged WebUI."""
 from pathlib import Path
 import sqlite3
 import sys
@@ -41,7 +40,7 @@ def exercise(package, temp):
             def archive_action(title,label):
                 js(f"""[...document.querySelectorAll('.archived-chat')].find(row=>
                     row.querySelector('strong').textContent==='{title}')
-                    .querySelectorAll('button')[{0 if label=='恢复' else 1}].click()""")
+                    .querySelector('.archive-{'restore' if label=='恢复' else 'remove'}').click()""")
 
             js("document.querySelector('.group-toggle').click()")
             menu("重命名")
@@ -57,9 +56,11 @@ def exercise(package, temp):
             assert js("document.querySelectorAll('.archived-chat').length") == 3
             archive_action("第一条","恢复")
             wait(lambda: js("document.querySelectorAll('.archived-chat').length") == 2)
+            assert js("document.activeElement.classList.contains('archive-restore')")
             assert api("state",topic=ids[0])["turns"][0]["answer"] == "history"
             archive_action("第二条","删除")
             js("$('deleteDialog').querySelector('[data-close]').click()")
+            wait(lambda:js("document.activeElement.classList.contains('archive-remove')"))
             assert js("document.querySelectorAll('.archived-chat').length") == 2
             archive_action("第二条","删除")
             js("$('confirmDelete').click()")

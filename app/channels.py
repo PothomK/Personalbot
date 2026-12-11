@@ -1,4 +1,3 @@
-"""Durable inbox, pairing and reply delivery for the local chat service."""
 import hashlib
 import json
 import secrets
@@ -49,14 +48,15 @@ def target(instance, purpose):
 
 
 def prepare_files(instance, msg):
-    # Check admission and replay before fetching any remote bytes. receive() checks again at commit.
     with db() as c:
         if not c.execute("""select 1 from channel_accounts a join channel_peers p on p.instance=a.id
                 where a.id=? and a.enabled and a.kind='weixin' and p.sender=? and p.approved
                 and not exists (select 1 from channel_requests where instance=a.id and mid=?)""",
                 (instance,msg["sender"],msg["mid"])).fetchone():
             return
-        cfg = settings(c)
+        binding=c.execute("select topic from channel_topics where instance=? and chat=? and is_group=0 and discussion=''",
+                          (instance,msg["chat"])).fetchone()
+        cfg=settings(c,binding[0] if binding else None)
     try:
         remaining = attachments.TOTAL_LIMIT
         prepared = []
@@ -113,7 +113,6 @@ def receive(instance, msg):
 
 
 def advance(c, row):
-    """Reserve the turn in the same transaction as the inbox association."""
     if not row["turn"]:
         busy = c.execute("select 1 from turns where topic=? and status='running'",(row["topic"],)).fetchone()
         if not busy:
@@ -139,12 +138,15 @@ def advance(c, row):
                 c.execute("delete from channel_files where request=?",(row["id"],))
                 c.execute("update channel_requests set reply=? where id=?",(str(exc),row["id"]))
         return
-    turn = c.execute("select status,events,answer from turns where id=? and topic=?",(row["turn"],row["topic"])).fetchone()
+    turn = c.execute("select status,events,answer,detail from turns where id=? and topic=?",(row["turn"],row["topic"])).fetchone()
     if turn and turn["status"]=="running":
         if not row["notified"] and any(e.get("status")=="approval" for e in json.loads(turn["events"])):
             return "approval","请在本机 WebUI 查看并决定待审批操作。"
         return
-    answer = turn["answer"] if turn and turn["status"]=="done" else "本轮未完成，请在本机话题查看详情。"
+    if turn and turn["status"]=="partial":
+        answer=turn["answer"]+"\n\n（"+(turn["detail"] or "回复未完整生成。")+"）"
+    else:
+        answer = turn["answer"] if turn and turn["status"]=="done" else "本轮未完成，请在本机话题查看详情。"
     c.execute("update channel_requests set reply=? where id=?",(answer,row["id"]))
 
 
@@ -303,7 +305,19 @@ def dispatch(name,a):
                                                     on a.id=p.instance where a.kind='weixin' and a.enabled=1 and p.approved=0""")]
             failed = [dict(r) for r in c.execute("""select r.id,r.mid,r.delivery,a.kind from channel_requests r
                        join channel_accounts a on a.id=r.instance where r.delivery in ('failed','uncertain') and r.sent=0 and a.kind='weixin' and a.enabled=1""")]
-            return dict(accounts=accounts,peers=peers,failed=failed)
+            paired = [dict(r) for r in c.execute("""select p.instance,p.sender,s.sender is not null as is_self
+                      from channel_peers p join channel_accounts a on a.id=p.instance
+                      left join memory_self s on s.instance=p.instance and s.sender=p.sender
+                      where p.approved and a.kind='weixin'""")]
+            return dict(accounts=accounts,peers=peers,paired=paired,failed=failed)
+    if name=="channel_self":
+        with db() as c:
+            c.execute("begin immediate")
+            peer = (a["instance"],a["sender"])
+            if not c.execute("select 1 from channel_peers p join channel_accounts a on a.id=p.instance where p.instance=? and p.sender=? and p.approved and a.kind='weixin'",peer).fetchone():
+                raise Notice("请先完成微信配对。")
+            c.execute("insert or ignore into memory_self values(?,?)",peer)
+        return True
     if name=="channel_retry":
         with db() as c:
             if not c.execute("""update channel_requests set next_try=0,attempts=0,delivery='pending'

@@ -1,8 +1,3 @@
-"""Browser authorization for remote MCP connections.
-
-Port of nanobot's per-server flow, callback, fingerprint and refresh lifecycle
-(MIT, vendor/nanobot-LICENSE.txt). Uses the packaged stdlib and Windows vault.
-"""
 import base64
 import hashlib
 import http.client
@@ -65,8 +60,6 @@ def _delete(keys):
 
 
 def _save(item, value):
-    # A JWT can exceed one Windows generic credential blob. Replace the manifest
-    # only after all parts of the new generation have been written successfully.
     _current(item)
     target = _vault_name(item)
     old = _parts(target)

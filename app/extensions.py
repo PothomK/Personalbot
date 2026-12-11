@@ -1,4 +1,3 @@
-"""Global MCP connections and grants, plus legacy workspace CLI capabilities."""
 from hashlib import sha256
 import json
 import re
@@ -29,8 +28,6 @@ def load(c):
     row = c.execute("select value from settings where name=?", (KEY,)).fetchone()
     data = json.loads(row[0]) if row else {"items": {}, "workspaces": {}}
     if "global_mcp" not in data:
-        # Preserve configured connections. Where legacy policies disagree,
-        # keep the least permissive mode among workspaces that enabled it.
         data["global_mcp"] = {}
         for item_id, item in data["items"].items():
             if item["type"] == "cli":
@@ -202,7 +199,6 @@ def test_custom_cli(item, scope):
             scope.check(c)
             data = load(c)
             current = item_by_id(data, item["id"])
-            # Supersede earlier probes for this exact image, even when this one fails or is interrupted.
             current.setdefault("cli_checks", {})[key] = pending
             persist(c, data)
         terminal.require_available()
@@ -288,8 +284,6 @@ def dispatch(name, a):
                 item = item_by_id(data, a.get("id"))
                 if item.get("auth") != "oauth":
                     raise Notice("此服务未配置浏览器登录。")
-                # A fresh browser sign-in can select an entirely different
-                # account. An earlier approval must not follow that account.
                 mcp_auth.forget(item)
                 item.update(auth_generation=secrets.token_hex(10), checked=False, tools={}, revision=item["revision"]+1)
                 item.pop("error", None)
@@ -405,7 +399,6 @@ def forget_key(target):
 
 
 def capability(item, tool):
-    # Include the discovered definition so a changed tool cannot inherit a pending call.
     digest = sha256(json.dumps(tool, sort_keys=True).encode()).hexdigest()[:12]
     return "mcp_" + item["id"] + "_" + re.sub(r"[^a-zA-Z0-9_-]", "_", tool["name"])[:28] + "_" + digest
 
@@ -472,7 +465,6 @@ def requested_cli(scope, question):
 
 
 class ExtensionScope(operations.Scope):
-    """Recheck this exact grant wherever terminal execution rechecks its topic."""
     def __init__(self, original, name, binding):
         self.original, self.name, self.binding = original, name, binding
         self.tid, self.root, self.epoch, self.identity = original.tid, original.root, original.epoch, original.identity
@@ -509,8 +501,6 @@ def execute(scope, name, args, event, save, *, question=""):
     reasons = command_risks(tool["name"].replace("_"," ")+" "+encoded)
     if tool.get("destructiveHint"):
         reasons.append("该 MCP 工具声明会造成破坏性变更")
-    # A remote service receives the arguments before returning a result. The
-    # automatic grant covers public parameters, not arbitrary local payloads.
     def text_values(value):
         if isinstance(value, str):
             yield value

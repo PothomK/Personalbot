@@ -1,4 +1,3 @@
-"""Loopback authorization server and authenticated Personalbot HTTP API regression."""
 import base64
 import hashlib
 import json

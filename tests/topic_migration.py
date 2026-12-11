@@ -1,4 +1,3 @@
-"""Upgrade a database created by the v1 Windows release. Pass that zip as argv[1]."""
 import ctypes
 import hashlib
 import json
